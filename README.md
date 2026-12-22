@@ -109,6 +109,11 @@ record, and your data.
   next planned feature.
 - **It depends on each site's page structure.** A site redesign can break
   capture until the extractor in `src/content/adapters.js` is updated.
+- **Two tabs saving at the same moment keep only one of the two changes.**
+  Saves within one page are safe; saves from separate tabs aren't coordinated
+  yet.
+- **Undo can leave a duplicate.** If you delete a miss, miss the same question
+  again and then press Undo, you get two records for it.
 - Tested in Chrome. Other Chromium browsers (Edge, Brave) should work but
   haven't been tested.
 
