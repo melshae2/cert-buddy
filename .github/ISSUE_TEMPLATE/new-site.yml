@@ -1,0 +1,24 @@
+name: New site request
+description: Ask for support for another practice exam site
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not paste real questions, answers or screenshots from the site."
+  - type: input
+    attributes:
+      label: Site name and hostname
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Which certification do you use it for?
+  - type: textarea
+    attributes:
+      label: How does the site show a right or wrong answer?
+      description: Describe it in your own words.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What happens with "Enable logging on this page" today?
