@@ -895,8 +895,11 @@
     });
 
     card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
+      // The study page may have added to this record since the card was drawn,
+      // so keep what is stored now for Undo, not what the card shows.
+      const current = (await Store.getMisses()).find((x) => x.id === m.id) || m;
       await Store.deleteMiss(m.id);
-      showUndoToast(m);
+      showUndoToast(current);
       await load();
     });
 
