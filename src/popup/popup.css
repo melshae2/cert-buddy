@@ -597,3 +597,7 @@ main { padding: 12px 14px 18px; }
 .session-date {
   font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 9.5px; color: var(--muted);
 }
+
+/* A long unbroken string (URL, ARN, pasted answer) wraps instead of pushing
+   the 400px popup sideways. */
+.sub, .card, .focus-card, .debrief-card { overflow-wrap: anywhere; }
