@@ -1009,6 +1009,16 @@
   }
 
   // ---- events ---------------------------------------------------------
+  // The first click of a double click re-renders the list, so the second one
+  // lands on a fresh button: another right, or another card's Delete.
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (e.detail > 1 && e.target.closest('[data-act="right"], [data-act="delete"]')) e.stopPropagation();
+    },
+    true
+  );
+
   $('cb-topics').innerHTML = Tax.TOPICS.map(
     (t) => `<option value="${esc(t.label)}"></option>`
   ).join('');
