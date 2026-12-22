@@ -95,7 +95,8 @@ record, and your data.
 - **Export is your backup.** Uninstalling the extension or clearing browser
   data deletes everything. Export JSON from the **Data** tab; the popup reminds
   you after 10 unexported misses and then every 14 days. A daily snapshot
-  inside storage guards against corruption, not deletion.
+  inside storage guards against corruption, not deletion (there is no restore
+  button for it yet).
 - **Tip:** the export is plain JSON built to be analyzed. Give it to an AI
   assistant and ask which topics, question types, or confidence levels are
   costing you points. That's how I reviewed my sets.
@@ -138,6 +139,7 @@ python3 -m http.server 8642
 Then open `http://localhost:8642/tests/test.html` for the pure-function suite,
 or the fixture pages under `tests/harness/` to drive the content scripts
 against mock Tutorials Dojo and Udemy pages (see `tests/harness/README.md`).
+`tests/test.html` also opens directly in the browser, without a server.
 
 | Path | Job |
 | --- | --- |
@@ -150,6 +152,11 @@ against mock Tutorials Dojo and Udemy pages (see `tests/harness/README.md`).
 | `src/content/tagger.js` | Launcher and ⌥M capture panel |
 | `src/popup/` | Dashboard and insights view |
 | `tests/` | Pure-function tests and the browser harness |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). One firm rule: never submit real exam
+or practice-provider questions; make up your own.
 
 ## License
 
