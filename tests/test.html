@@ -485,6 +485,10 @@
   group('detectExam (adapters.js)');
   // =====================================================================
   {
+    assertEqual(Adapters.detectExam('My AIF-C01 practice course'), 'AIF-C01',
+      'detectExam: AWS AI Practitioner exam code');
+    assertEqual(Adapters.detectExam('Intro to AWS Certified AI Practitioner'), 'AIF-C01',
+      'detectExam: AWS AI Practitioner by course name');
     assertEqual(Adapters.detectExam('This practice test covers the SAP-C02 exam objectives in depth.'), 'SAP-C02',
       'detectExam: direct code match (SAP-C02)');
     assertEqual(Adapters.detectExam('prepping for the saa-c03 certification path'), 'SAA-C03',
