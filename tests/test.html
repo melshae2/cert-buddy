@@ -755,6 +755,24 @@
     assertEqual(JSON.stringify((await Store.getMisses()).map((m) => m.topics)), '[[]]', 'imported bad topics are cleaned');
   }
 
+  group('a nearly full store still saves new misses (store.js?v=2101)');
+  {
+    resetMem();
+    await Store.addMiss({ question: q(1), notes: 'x'.repeat(4000) });
+    const live = await Store.getAll();
+    const copy = { ts: Date.now(), misses: live.misses, outcomes: [] };
+    resetMem({ ...live, backups: [copy, copy] });
+    const realSet = window.chrome.storage.local.set;
+    const room = JSON.stringify(live.misses).length + 2000; // fits the data, not one backup copy
+    window.chrome.storage.local.set = async (o) => {
+      if (JSON.stringify(o).length > room) throw new Error('QUOTA_BYTES quota exceeded');
+      return realSet(o);
+    };
+    await Store.addMiss({ question: q(2) }).catch(() => {});
+    window.chrome.storage.local.set = realSet;
+    assertEqual((await Store.getMisses()).length, 2, 'old backup copies are dropped until the new miss fits');
+  }
+
   // ---- render ------------------------------------------------------------
   const out = document.getElementById('out');
   let html = '';

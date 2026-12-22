@@ -318,9 +318,9 @@
    * The only failure we can recover from automatically is quota exhaustion
    * (chrome.storage.local's ~10MB cap): `backups` is the biggest single
    * thing under our control, so dropping the OLDEST entry (backups[0] is
-   * newest, see snapshotIfDue) and retrying once is a reasonable
-   * self-repair. If that retry still fails — quota exhaustion from `misses`
-   * itself, or any non-quota error — the error is re-thrown so every caller
+   * newest, see snapshotIfDue) and retrying is a reasonable
+   * self-repair, repeated until it fits. If it still fails with no backups
+   * left, the error is re-thrown so every caller
    * (they all already `await write(db)`) sees a rejected promise instead of
    * data quietly not being saved.
    */
@@ -331,15 +331,18 @@
       if (err) throw new Error(err.message || 'chrome.storage.local.set failed');
     };
 
-    try {
-      await attempt(db);
-      return db;
-    } catch (err) {
-      if (!Array.isArray(db.backups) || !db.backups.length) throw err;
-      const shrunk = { ...db, backups: db.backups.slice(0, -1) };
-      await attempt(shrunk); // let this one throw uncaught if it still fails
-      db.backups = shrunk.backups; // keep the caller's in-memory db in sync with what actually landed
-      return db;
+    // backups[0] is the newest, so this gives up the oldest copy first, and
+    // keeps going until the live data fits or no copies are left.
+    let payload = db;
+    for (;;) {
+      try {
+        await attempt(payload);
+        db.backups = payload.backups; // keep the caller's db in sync with what landed
+        return db;
+      } catch (err) {
+        if (!Array.isArray(payload.backups) || !payload.backups.length) throw err;
+        payload = { ...payload, backups: payload.backups.slice(0, -1) };
+      }
     }
   }
 
