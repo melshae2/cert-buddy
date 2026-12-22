@@ -585,6 +585,10 @@
     }
     @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
     .toast[hidden] { display: none; }
+    /* Narrow windows: stay on screen and wrap the buttons instead of running
+       off the left edge. */
+    .toast { box-sizing: border-box; max-width: calc(100vw - 32px); }
+    .stage1, .btns { flex-wrap: wrap; }
 
     /* Stage 1 (confidence buttons) and stage 2 (the "why" prompt + scale)
        are two children of the same .toast — only one is ever unhidden, so
