@@ -135,6 +135,7 @@
     undoRecord = record;
     clearTimeout(undoTimer);
     $('toastMsg').textContent = 'Miss deleted —';
+    $('toastUndo').hidden = false;
     $('toast').hidden = false;
     undoTimer = setTimeout(() => {
       $('toast').hidden = true;
@@ -1017,6 +1018,15 @@
   }
 
   // ---- events ---------------------------------------------------------
+  // A refused write (storage full or broken) used to do nothing visible.
+  window.addEventListener('unhandledrejection', () => {
+    clearTimeout(undoTimer);
+    undoRecord = null;
+    $('toastMsg').textContent = "Couldn't save that change. Try exporting your data.";
+    $('toastUndo').hidden = true;
+    $('toast').hidden = false;
+  });
+
   // The first click of a double click re-renders the list, so the second one
   // lands on a fresh button: another right, or another card's Delete.
   document.addEventListener(
