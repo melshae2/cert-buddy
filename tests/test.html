@@ -50,7 +50,7 @@
 <script src="../src/lib/taxonomy.js?v=2101"></script>
 <script src="../src/content/adapters.js?v=2101"></script>
 <script>
-(function () {
+(async function () {
   const results = [];
   let pass = 0, fail = 0;
 
@@ -691,6 +691,40 @@
   assert(!Store.isUntagged({topics: ['ec2']}), 'Tagged questions stay separate');
   assert(JSON.stringify(Store.weakAreas([{topics: ['ec2'], attempts: [1,2]}, {}, {topics:[' ']}])) ===
     JSON.stringify([{topic:'ec2', weight:2, questions:1}]), 'Untagged questions leave weighted rankings intact');
+
+  // =====================================================================
+  group('same-page saves do not overwrite each other (store.js?v=2101)');
+  // =====================================================================
+  // In-memory chrome.storage.local for the async store tests below. Every
+  // value is copied both ways, like the real API.
+  const mem = { bag: {}, failSet: false };
+  window.chrome.storage = window.chrome.storage || {};
+  window.chrome.storage.local = {
+    async get(k) { return k in mem.bag ? { [k]: JSON.parse(mem.bag[k]) } : {}; },
+    async set(o) {
+      if (mem.failSet) throw new Error('QUOTA_BYTES quota exceeded');
+      for (const k in o) mem.bag[k] = JSON.stringify(o[k]);
+    },
+    async remove(k) { delete mem.bag[k]; }
+  };
+  const resetMem = (db) => { mem.bag = db ? { [Store.KEY]: JSON.stringify(db) } : {}; mem.failSet = false; };
+  const q = (n) => `Invented question number ${n} about a fictional widget service`;
+  {
+    resetMem();
+    await Promise.all([1, 2, 3].map((n) => Store.addMiss({ question: q(n) })));
+    let misses = await Store.getMisses();
+    assertEqual(misses.length, 3, 'three addMiss calls started together all land');
+    await Promise.all(misses.slice(0, 2).map((m) => Store.deleteMiss(m.id)));
+    assertEqual((await Store.getMisses()).length, 1, 'two deletes started together both stick');
+    await Promise.all([Store.addMiss({ question: q(4) }), Store.setSettings({ mode: 'deep' })]);
+    assertEqual((await Store.getMisses()).length, 2, 'a settings change does not erase a miss saved at the same time');
+    assertEqual(await Store.getMode(), 'deep', '...and the miss save does not erase the settings change');
+    mem.failSet = true;
+    await Store.addMiss({ question: q(5) }).catch(() => {});
+    mem.failSet = false;
+    await Store.addMiss({ question: q(6) });
+    assertEqual((await Store.getMisses()).length, 3, 'a failed save does not block the saves after it');
+  }
 
   // ---- render ------------------------------------------------------------
   const out = document.getElementById('out');

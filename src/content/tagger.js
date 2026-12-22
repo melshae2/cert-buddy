@@ -592,6 +592,7 @@
   }
 
   async function save({ requireReason = true } = {}) {
+    if ($('save').disabled) return; // a save is already running (key repeat, double tap)
     const question = $('question').value.trim();
     const yourAnswer = $('yourAnswer').value.trim();
     if (!question && !yourAnswer && !topics.size) {

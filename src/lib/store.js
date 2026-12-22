@@ -1176,5 +1176,22 @@
     }
   };
 
+  // Every write above reads the whole blob, changes it and writes it back, so
+  // two running at once would drop one change. Run them one at a time. This
+  // covers one page or popup only, not two tabs writing at the same moment.
+  let queue = Promise.resolve();
+  for (const name of [
+    'addMiss', 'updateMiss', 'markRight', 'deleteMiss', 'restoreMiss', 'logOutcome',
+    'setNotesByFp', 'setConfidence', 'setConfNum', 'setReasonIfEmpty', 'clearAutoReason',
+    'replaceAutoReason', 'snapshotIfDue', 'setSettings', 'exportJson', 'importJson', 'clearAll'
+  ]) {
+    const fn = Store[name];
+    Store[name] = (...args) => {
+      const run = queue.then(() => fn(...args));
+      queue = run.catch(() => {}); // a failed save must not block the next one
+      return run;
+    };
+  }
+
   root.CertBuddyStore = Store;
 })(globalThis);
