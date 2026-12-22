@@ -1024,6 +1024,11 @@
       return Store.setSettings({ mode: normalizeMode(mode) });
     },
 
+    isUntagged(m) {
+      return !!m && !(Array.isArray(m.topics) &&
+        m.topics.some(t => typeof t === 'string' && t.trim()));
+    },
+
     /**
      * Topics ranked by how much they've cost you. Weighted by attempts, so a
      * question you've now missed three times outranks three one-off misses.
@@ -1033,7 +1038,8 @@
       const counts = new Map();
       for (const m of misses) {
         const weight = (m.attempts || [m.ts]).length;
-        for (const t of m.topics || []) {
+        for (const t of Array.isArray(m.topics) ? m.topics : []) {
+          if (typeof t !== 'string' || !t.trim()) continue;
           const prev = counts.get(t) || { weight: 0, questions: 0 };
           counts.set(t, { weight: prev.weight + weight, questions: prev.questions + 1 });
         }

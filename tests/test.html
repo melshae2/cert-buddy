@@ -687,6 +687,11 @@
       'computePartial: whitespace around answers is trimmed before comparing -> {got:2, of:2}');
   }
 
+  assert([{}, {topics: []}, {topics: [' ']}].every(Store.isUntagged), 'Missing or empty topic lists are untagged');
+  assert(!Store.isUntagged({topics: ['ec2']}), 'Tagged questions stay separate');
+  assert(JSON.stringify(Store.weakAreas([{topics: ['ec2'], attempts: [1,2]}, {}, {topics:[' ']}])) ===
+    JSON.stringify([{topic:'ec2', weight:2, questions:1}]), 'Untagged questions leave weighted rankings intact');
+
   // ---- render ------------------------------------------------------------
   const out = document.getElementById('out');
   let html = '';

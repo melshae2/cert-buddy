@@ -21,6 +21,7 @@
   // rules (focusTopics decay skip, stubborn graduation block) instead of
   // each one re-deriving it from `outcomes`.
   let memorizedFps = new Set();
+  const UNTAGGED = Symbol('untagged');
   let topicFilter = null;
 
   // Undo-delete: the most recently deleted record, kept only in memory. If
@@ -237,11 +238,12 @@
     const el = $('weakList');
     const ranked = Store.weakAreas(misses);
 
-    if (!ranked.length) {
+    const untagged = misses.filter(Store.isUntagged).length;
+    if (!ranked.length && !untagged) {
       el.innerHTML = `<div class="empty">Log a few misses and your weak areas rank themselves here.</div>`;
       return;
     }
-    const max = ranked[0].weight;
+    const max = ranked[0]?.weight || 1;
     el.innerHTML = '';
     el.classList.remove('expanded');
     ranked.forEach(({ topic, weight, questions }, i) => {
@@ -278,6 +280,20 @@
         more.textContent = expanded ? 'show less' : moreLabel;
       });
       el.appendChild(more);
+    }
+    if (untagged) {
+      const review = document.createElement('button');
+      review.type = 'button';
+      review.className = 'show-more';
+      review.textContent = 'Review untagged questions (' + untagged + ')';
+      review.addEventListener('click', () => {
+        topicFilter = UNTAGGED;
+        $('search').value = '';
+        switchTab('recent');
+        renderRecent();
+        $('clearFilter').focus();
+      });
+      el.appendChild(review);
     }
   }
 
@@ -797,10 +813,11 @@
     const q = $('search').value.trim().toLowerCase();
 
     $('filterbar').hidden = !topicFilter;
-    if (topicFilter) $('filterLabel').textContent = Tax.label(topicFilter);
+    if (topicFilter) $('filterLabel').textContent = topicFilter === UNTAGGED ? 'Untagged' : Tax.label(topicFilter);
 
     let rows = misses;
-    if (topicFilter) rows = rows.filter((m) => (m.topics || []).includes(topicFilter));
+    if (topicFilter === UNTAGGED) rows = rows.filter(Store.isUntagged);
+    else if (topicFilter) rows = rows.filter((m) => (m.topics || []).includes(topicFilter));
     if (q) {
       rows = rows.filter((m) =>
         [m.question, m.yourAnswer, m.correctAnswer, m.notes, m.exam]

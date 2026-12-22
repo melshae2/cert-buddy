@@ -103,8 +103,8 @@ record, and your data.
 ## Known limitations
 
 - **The topic list is for AWS SAP-C02.** On other exams, misses, notes, and
-  confidence still record, but automatic topic tagging won't match and
-  untagged misses don't appear in Weak areas. Support for other exams is the
+  confidence still record, but automatic topic tagging may miss them.
+  In Weak areas, select **Review untagged questions** to see them in Recent. Support for other exams is the
   next planned feature.
 - **It depends on each site's page structure.** A site redesign can break
   capture until the extractor in `src/content/adapters.js` is updated.
