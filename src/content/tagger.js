@@ -258,7 +258,7 @@
       <div class="chips ghost-chips" id="suggestChips"></div>
       <div class="disc-row" id="discRow">
         <button type="button" class="chip mono" id="discChip"></button>
-        <select id="discSelect" class="disc-select" hidden></select>
+        <select id="discSelect" class="disc-select" aria-label="Turns on" hidden></select>
       </div>
 
       <label class="f reason-only" id="reasonRowLabel">Why you missed it (⌥1–3)</label>
@@ -288,7 +288,7 @@
 
         <label class="f">Topics</label>
         <div class="sugg">
-          <input type="text" id="topicSearch" placeholder="Search services / concepts…" autocomplete="off">
+          <input type="text" id="topicSearch" aria-label="Search topics" placeholder="Search services / concepts…" autocomplete="off">
           <div class="sugg-list" id="suggList" hidden></div>
         </div>
         <div class="hint" id="autoHint"></div>

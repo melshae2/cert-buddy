@@ -887,7 +887,9 @@
     });
 
     card.querySelector('[data-act="edit"]').addEventListener('click', () => {
-      card.replaceWith(renderEditor(m));
+      const form = renderEditor(m);
+      card.replaceWith(form);
+      form.querySelector('.ed').focus();
     });
 
     card.querySelector('[data-act="right"]').addEventListener('click', async () => {
@@ -915,34 +917,34 @@
 
     form.innerHTML = `
       <label class="f">Question</label>
-      <textarea class="ed" data-k="question" rows="4"></textarea>
+      <textarea class="ed" data-k="question" rows="4" aria-label="Question"></textarea>
       <div class="pair">
         <div>
           <label class="f">You picked</label>
-          <textarea class="ed autogrow" data-k="yourAnswer" rows="1"></textarea>
+          <textarea class="ed autogrow" data-k="yourAnswer" rows="1" aria-label="You picked"></textarea>
         </div>
         <div>
           <label class="f">Correct</label>
-          <textarea class="ed autogrow" data-k="correctAnswer" rows="1"></textarea>
+          <textarea class="ed autogrow" data-k="correctAnswer" rows="1" aria-label="Correct"></textarea>
         </div>
       </div>
       <label class="f">Topics</label>
       <div class="tags" data-role="chips"></div>
-      <input type="text" list="cb-topics" placeholder="Add a topic…" data-role="addTopic">
+      <input type="text" list="cb-topics" placeholder="Add a topic…" data-role="addTopic" aria-label="Add a topic">
       <label class="f">Why you missed it</label>
-      <select class="ed" data-k="reason">
+      <select class="ed" data-k="reason" aria-label="Why you missed it">
         <option value="">—</option>
         ${Tax.REASONS.map((r) => `<option value="${r.id}">${esc(r.label)}</option>`).join('')}
       </select>
       <label class="f">Turns on</label>
-      <select class="ed" data-k="disc">
+      <select class="ed" data-k="disc" aria-label="Turns on">
         <option value="">—</option>
         ${Tax.DISCRIMINATORS.map((d) => `<option value="${d.id}">${esc(d.label)}</option>`).join('')}
       </select>
       <label class="f">Fact to memorize</label>
-      <textarea class="ed autogrow mono" data-k="fact" rows="1" placeholder="The exact limit/number this hinged on…"></textarea>
+      <textarea class="ed autogrow mono" data-k="fact" aria-label="Fact to memorize" rows="1" placeholder="The exact limit/number this hinged on…"></textarea>
       <label class="f">Note</label>
-      <textarea class="ed" data-k="notes" rows="2"></textarea>
+      <textarea class="ed" data-k="notes" rows="2" aria-label="Note"></textarea>
       <div class="actions">
         <button class="btn small primary" data-act="save">Save</button>
         <button class="btn small" data-act="cancel">Cancel</button>
@@ -988,7 +990,9 @@
     });
 
     form.querySelector('[data-act="cancel"]').addEventListener('click', () => {
-      form.replaceWith(renderCard(m));
+      const card = renderCard(m);
+      form.replaceWith(card);
+      card.querySelector('[data-act="edit"]').focus();
     });
 
     form.querySelector('[data-act="save"]').addEventListener('click', async () => {
@@ -1003,6 +1007,7 @@
       }
       await Store.updateMiss(m.id, patch);
       await load();
+      document.querySelector(`#recentList [data-id="${CSS.escape(m.id)}"] [data-act="edit"]`)?.focus();
     });
 
     return form;
