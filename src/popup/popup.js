@@ -993,8 +993,13 @@
     form.querySelector('[data-act="save"]').addEventListener('click', async () => {
       // Saving the inline editor IS the triage step — the debrief's [triage]
       // action lands here, and this is what should clear the untriaged marker.
-      const patch = { topics: [...topics], triaged: true };
-      for (const f of form.querySelectorAll('.ed')) patch[f.dataset.k] = f.value.trim();
+      // Only write what you changed here: the study page may have filled in
+      // other fields since this form opened.
+      const patch = { triaged: true };
+      if (String([...topics]) !== String(m.topics || [])) patch.topics = [...topics];
+      for (const f of form.querySelectorAll('.ed')) {
+        if (f.value.trim() !== String(m[f.dataset.k] || '').trim()) patch[f.dataset.k] = f.value.trim();
+      }
       await Store.updateMiss(m.id, patch);
       await load();
     });
