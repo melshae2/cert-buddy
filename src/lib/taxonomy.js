@@ -2,8 +2,9 @@
  * Cert Buddy taxonomy: the topics you can tag a miss with, plus the
  * auto-detector that suggests topics from question text.
  *
- * Tuned for AWS SAP-C02. To retarget another cert, replace TOPICS — nothing
- * else in the extension hardcodes AWS.
+ * Tuned for AWS SAP-C02. To add a certification, update TOPICS and the
+ * detectExam and EXAM_NAMES rules in src/content/adapters.js. See CONTRIBUTING.md
+ * for category styles and detection tests.
  */
 (function (root) {
   // category is only used for grouping in the dashboard.
