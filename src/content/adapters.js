@@ -174,9 +174,9 @@
    * inputType reproduces the pre-existing behavior exactly.
    */
   function computeSelectCount(stem, correctAnswers, inputType) {
-    const m = String(stem || '').match(/(?:select|choose|pick)\s+(two|three|four|2|3|4)/i);
+    const m = String(stem || '').match(/\b(?:select|choose|pick)\s+(two|three|four|five|six|[2-6])\b/i);
     if (m) {
-      const WORD_TO_N = { two: 2, three: 3, four: 4 };
+      const WORD_TO_N = { two: 2, three: 3, four: 4, five: 5, six: 6 };
       const raw = m[1].toLowerCase();
       return WORD_TO_N[raw] || Number(raw);
     }

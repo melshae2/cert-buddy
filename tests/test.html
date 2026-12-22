@@ -502,6 +502,12 @@
   group('computeSelectCount (adapters.js)');
   // =====================================================================
   {
+    for (const [word, count] of [['FIVE', 5], ['six', 6], ['5', 5], ['6', 6]]) {
+      assertEqual(Adapters.computeSelectCount(`(Select ${word}) Which items fit?`, []), count,
+        `computeSelectCount: Select ${word} -> ${count}`);
+    }
+    assertEqual(Adapters.computeSelectCount('Pick 50 items to sort.', []), 1,
+      'computeSelectCount: does not mistake 50 for 5');
     assertEqual(Adapters.computeSelectCount('Select TWO of the following options.', []), 2,
       "computeSelectCount: 'Select TWO' in the stem -> 2");
     assertEqual(Adapters.computeSelectCount('Select three actions the architect should take.', []), 3,
