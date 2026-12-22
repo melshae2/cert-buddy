@@ -99,8 +99,12 @@
     const yourAnswers = Array.isArray(m.yourAnswers) ? m.yourAnswers : splitJoined(m.yourAnswer);
     const correctAnswers = Array.isArray(m.correctAnswers) ? m.correctAnswers : splitJoined(m.correctAnswer);
     const selectCount = m.selectCount || correctAnswers.length || 1;
+    // A hand-edited or damaged import can carry any type here, and the popup
+    // loops over it as a list of topic ids.
+    const topics = [].concat(m.topics || []).filter((t) => typeof t === 'string');
     return {
       ...m,
+      ...(m.topics === undefined ? null : { topics }),
       attempts,
       fp: m.fp || fingerprint(m.question),
       fact: m.fact || '',
@@ -278,14 +282,16 @@
     return { got, of };
   }
 
+  const isRecord = (r) => !!r && typeof r === 'object';
+
   async function read() {
     const bag = await chrome.storage.local.get(KEY);
     const db = bag[KEY];
     if (!db || typeof db !== 'object') return emptyDb();
     // Fill in anything an older/partial blob is missing.
     const merged = Object.assign(emptyDb(), db, {
-      misses: (db.misses || []).map(normalizeMiss),
-      outcomes: (db.outcomes || []).map(normalizeOutcome),
+      misses: (db.misses || []).filter(isRecord).map(normalizeMiss),
+      outcomes: (db.outcomes || []).filter(isRecord).map(normalizeOutcome),
       backups: db.backups || [],
       settings: Object.assign(emptyDb().settings, db.settings || {})
     });
@@ -1148,7 +1154,7 @@
       const seen = new Set(db.misses.map((m) => m.id));
       let added = 0;
       for (const m of incoming.misses) {
-        if (!m || seen.has(m.id)) continue;
+        if (!isRecord(m) || seen.has(m.id)) continue;
         db.misses.push({ ...m, id: m.id || newId() });
         added++;
       }

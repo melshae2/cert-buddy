@@ -738,6 +738,23 @@
       'exportJson returns the data even though lastExportAt cannot be written');
   }
 
+  group('damaged records do not break reading (store.js?v=2101)');
+  {
+    const base = { ts: 1000, question: q(1) };
+    resetMem({ version: 2, outcomes: [null], misses: [null, 7,
+      { ...base, id: 'a', topics: 'ec2' }, { ...base, id: 'b', topics: 5 }, { ...base, id: 'c', topics: [null, 's3', 7] }] });
+    let db = null;
+    try { db = await Store.getAll(); } catch (e) { /* reported below */ }
+    assertEqual(db ? JSON.stringify(db.misses.map((m) => [m.id, m.topics])) : 'getAll threw',
+      JSON.stringify([['a', ['ec2']], ['b', []], ['c', ['s3']]]),
+      'non-records are skipped and bad topic values are cleaned, good data kept');
+    assertEqual(db ? db.outcomes.length : -1, 0, 'a null outcome entry is skipped');
+    resetMem();
+    const res = await Store.importJson(JSON.stringify({ misses: [null, 7, 'x', { ...base, id: 'd', topics: {} }] }));
+    assertEqual(res.added, 1, 'importJson only adds entries that are records');
+    assertEqual(JSON.stringify((await Store.getMisses()).map((m) => m.topics)), '[[]]', 'imported bad topics are cleaned');
+  }
+
   // ---- render ------------------------------------------------------------
   const out = document.getElementById('out');
   let html = '';
