@@ -1088,6 +1088,13 @@
     await load();
   });
 
+  // The real file input is hidden, so let the keyboard reach it via its label.
+  $('importBtn').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    $('importFile').click();
+  });
+
   $('importFile').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
