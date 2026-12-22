@@ -50,30 +50,10 @@
 <script src="../../src/lib/store.js?v=2101"></script>
 <script src="../../src/lib/taxonomy.js?v=2101"></script>
 <script src="../../src/lib/theme.js?v=2101"></script>
-<script src="../../src/content/adapters.js?v=2101"></script>
 <script>
-  // adapters.js has no location-independent override for the Udemy adapter
-  // (unlike tutorialsDojoAdapter's globalThis.__certBuddyForceTutorialsDojo)
-  // — udemyAdapter.match() checks loc.hostname directly against
-  // /(^|\.)udemy\.com$/i, which "localhost" never satisfies. Left alone, the
-  // central Adapters.extract() dispatcher would silently fall through to
-  // genericAdapter here — which has no [data-purpose] heuristics at all, so
-  // it mis-extracts yourAnswer/yourAnswers as empty and the question stem as
-  // the whole merged block instead of just the stem. Since editing
-  // adapters.js is out of scope for this harness, this monkey-patches the
-  // udemy entry's own match() via CertBuddyAdapters.adapters — public API,
-  // "exposed so you can test one from the console" per adapters.js's own
-  // comment — the same effect __certBuddyForceTutorialsDojo has for the TD
-  // adapter, applied from outside since no such flag exists for Udemy. Must
-  // run strictly between adapters.js and outcomes.js: outcomes.js calls
-  // Adapters.extract() once synchronously at load (startObserving ->
-  // maybeNoteSighting), so the override has to already be in place before
-  // that script tag runs.
-  (function () {
-    const udemy = window.CertBuddyAdapters.adapters.find((a) => a.name === 'udemy');
-    if (udemy) udemy.match = () => true;
-  })();
+  window.__certBuddyForceUdemy = true;
 </script>
+<script src="../../src/content/adapters.js?v=2101"></script>
 <script src="../../src/content/outcomes.js?v=2101"></script>
 <script src="../../src/content/tagger.js?v=2101"></script>
 <script>

@@ -321,7 +321,8 @@
   const udemyAdapter = {
     name: 'udemy',
     enabled: true,
-    match: (loc) => /(^|\.)udemy\.com$/i.test(loc.hostname),
+    match: (loc) => /(^|\.)udemy\.com$/i.test(loc.hostname) ||
+      (globalThis.__certBuddyForceUdemy === true && ['localhost', '127.0.0.1', '[::1]'].includes(loc.hostname)),
     extract() {
       const out = { question: '', yourAnswer: '', correctAnswer: '', yourAnswers: [], correctAnswers: [] };
 
