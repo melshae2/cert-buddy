@@ -726,6 +726,18 @@
     assertEqual((await Store.getMisses()).length, 3, 'a failed save does not block the saves after it');
   }
 
+  group('export still works when storage is full (store.js?v=2101)');
+  {
+    resetMem();
+    await Store.addMiss({ question: q(1) });
+    mem.failSet = true;
+    let json = '';
+    try { json = await Store.exportJson(); } catch (e) { /* reported below */ }
+    mem.failSet = false;
+    assertEqual(json ? JSON.parse(json).misses.length : 'export threw', 1,
+      'exportJson returns the data even though lastExportAt cannot be written');
+  }
+
   // ---- render ------------------------------------------------------------
   const out = document.getElementById('out');
   let html = '';

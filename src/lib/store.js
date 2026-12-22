@@ -1126,7 +1126,9 @@
       const db = await read();
       const json = JSON.stringify({ ...db, exportedAt: new Date().toISOString() }, null, 2);
       db.settings.lastExportAt = Date.now();
-      await write(db);
+      // A full or failing store is exactly when the export matters most, so
+      // not being able to record the export time must not stop it.
+      await write(db).catch((e) => console.warn('[Cert Buddy] could not record export time', e));
       return json;
     },
 
