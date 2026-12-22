@@ -27,13 +27,18 @@ From the repo root:
 python3 -m http.server 8642
 ```
 
-- `http://localhost:8642/tests/test.html`: tests for the pure functions. The
-  page shows the pass count. It also opens directly as a file.
+- `http://localhost:8642/tests/test.html`: tests for the pure functions and
+  the store, including a seeded random test of save sequences. The page shows
+  the pass count. It also opens directly as a file.
+- `http://localhost:8642/tests/harness/popup-tests.html`: tests for past popup
+  and capture fixes. It shows the pass count too.
 - `http://localhost:8642/tests/harness/td.html`: click **Run adapter
   assertions** for the Tutorials Dojo extractor checks.
 - The other pages in `tests/harness/` are manual checks. Read
   [tests/harness/README.md](tests/harness/README.md) first, especially the part
   about browser caching.
+
+When you fix a bug, add a test that fails without the fix.
 
 In your pull request, say which of these you ran and whether you tried the
 change on the real site.

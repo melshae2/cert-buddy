@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cert Buddy — popup and capture regression tests</title>
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    max-width: 900px; margin: 40px auto; padding: 0 20px;
+    background: #fafbf9; color: #14171a;
+  }
+  h1 { font-size: 16px; }
+  p.hint { font-size: 12px; color: #888; }
+  #summary {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 14px; font-weight: 700;
+    margin: 16px 0; padding: 10px 14px; border-radius: 8px; border: 1px solid #ddd;
+  }
+  #summary.pass { background: #e8f7ef; color: #0d5c3d; border-color: #a9ddc4; }
+  #summary.fail { background: #fdecec; color: #8a1f2d; border-color: #e6b3ba; }
+  .group {
+    margin-top: 18px; font-weight: 700; font-size: 11px; text-transform: uppercase;
+    letter-spacing: .05em; color: #6b7480; border-top: 1px solid #e2e7e3; padding-top: 10px;
+  }
+  .line { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; padding: 2px 0; white-space: pre-wrap; }
+  .line.pass { color: #149463; }
+  .line.fail { color: #c73f52; font-weight: 700; }
+  iframe { width: 400px; height: 600px; border: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>cert-buddy — popup and capture regression tests</h1>
+<p class="hint">
+  One test per past fix. Each runs the real popup (popup-harness.html) or the
+  real content scripts (exam.html) in the 400px frame below, with a fresh mock
+  store. Needs the repo root served over http. Keep this tab in front.
+</p>
+<div id="summary">Running…</div>
+<div id="out"></div>
+<iframe id="frame" title="page under test"></iframe>
+
+<script>
+(async function () {
+  const out = document.getElementById('out');
+  const frame = document.getElementById('frame');
+  let pass = 0, fail = 0, w, d, S;
+
+  function line(cls, text) {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.textContent = text;
+    out.appendChild(el);
+  }
+  function assert(ok, label) {
+    if (ok) pass++; else fail++;
+    line('line ' + (ok ? 'pass' : 'fail'), (ok ? 'PASS' : 'FAIL') + ' — ' + label);
+  }
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual), e = JSON.stringify(expected);
+    assert(a === e, label + (a === e ? '' : ` — expected ${e}, got ${a}`));
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function until(what, fn) {
+    for (const end = Date.now() + 4000; Date.now() < end; await sleep(25)) {
+      const v = await fn();
+      if (v) return v;
+    }
+    throw new Error('timed out waiting for ' + what);
+  }
+  async function open(url) {
+    await new Promise((resolve) => { frame.onload = resolve; frame.src = url; });
+    w = frame.contentWindow;
+    d = w.document;
+  }
+  const settle = () => sleep(150); // let a click's save and redraw finish
+
+  // ---- popup helpers ----------------------------------------------------
+  const Q = 'Invented question about a fictional widget service that scales';
+  const miss = (id, extra) => ({
+    id, ts: Date.now() - 1000, attempts: [Date.now() - 1000], question: `${Q}, number ${id}`,
+    exam: 'INV-C01', host: 'example.test', yourAnswer: 'blue widget', correctAnswer: 'green widget',
+    topics: ['ec2'], triaged: true, ...extra
+  });
+  async function popup(misses, tab = 'recent') {
+    const seed = { version: 2, misses };
+    await open('popup-harness.html?r=' + Math.random() + '&seed=' + encodeURIComponent(JSON.stringify(seed)));
+    await until('the popup', () => w.__popupHarnessReady &&
+      d.getElementById('statTotal').textContent === String(misses.length) &&
+      [...d.styleSheets].some((s) => /popup\.css/.test(s.href || '')));
+    S = w.CertBuddyStore;
+    if (tab) d.querySelector(`[data-tab="${tab}"]`).click();
+  }
+  const card = () => d.querySelector('#recentList .card');
+  const act = (name) => d.querySelector(`#recentList [data-act="${name}"]`);
+  const stored = async () => (await S.getMisses());
+  const click = (el, detail = 1) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  const toastText = () => d.getElementById('toast').hidden ? '' : d.getElementById('toastMsg').textContent;
+  const unnamed = (root) => [...root.querySelectorAll('input:not([type=file]),select,textarea')]
+    .filter((e) => !(e.labels && e.labels.length) && !e.getAttribute('aria-label'))
+    .map((e) => e.id || e.dataset.k || e.dataset.role || e.type);
+
+  const tests = [];
+  const test = (name, fn) => tests.push({ name, fn });
+
+  // ---- popup ------------------------------------------------------------
+  test('90217cd: a double click counts once', async () => {
+    await popup([miss('a'), miss('b'), miss('c')]);
+    let button = act('right');
+    click(button, 1);
+    await until('the redraw', () => act('right') && act('right') !== button);
+    click(act('right'), 2);
+    await settle();
+    assertEqual((await stored()).reduce((n, m) => n + m.rights.length, 0), 1, 'double click on "got it right" records one right');
+
+    button = act('delete');
+    click(button, 1);
+    await until('the redraw', () => act('delete') && act('delete') !== button);
+    click(act('delete'), 2);
+    await settle();
+    assertEqual((await stored()).length, 2, 'double click on Delete removes one card, not two');
+  });
+
+  test('a0dd452: Undo restores what was stored', async () => {
+    await popup([miss('a')]);
+    await S.updateMiss('a', { notes: 'added elsewhere' }); // the study page, after the card was drawn
+    await S.addMiss({ question: `${Q}, number a` });
+    const before = (await stored())[0];
+    click(act('delete'));
+    await until('the undo toast', () => toastText());
+    d.getElementById('toastUndo').click();
+    await until('the record', async () => (await stored()).length === 1);
+    assertEqual((await stored())[0], before, 'delete then Undo keeps the attempt and note added meanwhile');
+  });
+
+  test('f0b7ac4: the editor writes only what you changed', async () => {
+    await popup([miss('a')]);
+    click(act('edit'));
+    await S.updateMiss('a', { notes: 'added elsewhere', topics: ['s3'] });
+    d.querySelector('[data-k="fact"]').value = 'typed here';
+    click(act('save'));
+    await until('the save', async () => (await stored())[0].fact === 'typed here');
+    const m = (await stored())[0];
+    assertEqual([m.notes, m.topics, m.fact], ['added elsewhere', ['s3'], 'typed here'],
+      'Save keeps the note and topics the study page added, and writes your change');
+  });
+
+  test('77aadf2: a failed save says so', async () => {
+    await popup([miss('a'), miss('b')]);
+    const realSet = w.chrome.storage.local.set;
+    w.chrome.storage.local.set = async () => { throw new Error('QUOTA_BYTES quota exceeded'); };
+    click(act('delete'));
+    await until('a message', () => /Couldn't save/.test(toastText())).catch(() => {});
+    assert(/Couldn't save/.test(toastText()), 'a refused delete shows a message');
+    assert(d.getElementById('toastUndo').hidden, '...with no Undo button, since nothing was deleted');
+    w.chrome.storage.local.set = realSet;
+    click(act('delete'));
+    await until('the delete toast', () => /deleted/.test(toastText()));
+    assert(!d.getElementById('toastUndo').hidden, 'the next successful delete offers Undo again');
+  });
+
+  const LONG = 'Superlongunbrokenexamname'.repeat(5);
+  test('142c2b3, 010c0ee: long unbroken text wraps', async () => {
+    await popup([miss('a', { question: LONG, exam: LONG, yourAnswer: LONG, correctAnswer: LONG, notes: LONG, fact: LONG, triaged: false }), miss('b')]);
+    assert(d.documentElement.scrollWidth <= 400, `the popup does not scroll sideways (width ${d.documentElement.scrollWidth})`);
+    const right = Math.max(...[...d.querySelectorAll('#recentList .card *')].map((e) => e.getBoundingClientRect().right));
+    assert(right <= 400, `nothing in a card sticks out past 400px (${Math.round(right)})`);
+    const height = card().querySelector('.meta > :last-child').getBoundingClientRect().height;
+    assert(height < 40, `the card date stays on its line, not one letter per line (height ${Math.round(height)}px)`);
+  });
+
+  test('6511f07: the keyboard reaches Import JSON', async () => {
+    await popup([miss('a')], 'data');
+    const button = d.getElementById('importBtn') || d.querySelector('label.file');
+    button.focus();
+    assert(d.activeElement === button && button.tabIndex >= 0, 'Import JSON can take keyboard focus');
+    let opened = 0;
+    d.getElementById('importFile').addEventListener('click', (e) => { opened++; e.preventDefault(); });
+    for (const key of ['Enter', ' ']) button.dispatchEvent(new w.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    assertEqual(opened, 2, 'Enter and Space each open the file chooser');
+  });
+
+  test('d68922d: fields are named and focus is kept', async () => {
+    await popup([miss('a')]);
+    assertEqual(unnamed(d), [], 'every popup field has an accessible name');
+    click(act('edit'));
+    const form = d.querySelector('#recentList .editing');
+    assertEqual(unnamed(form), [], 'every editor field has an accessible name');
+    assert(form.contains(d.activeElement), 'opening the editor moves focus into it');
+    click(act('cancel'));
+    assert(d.activeElement === act('edit'), 'Cancel returns focus to Edit');
+    click(act('edit'));
+    click(act('save'));
+    await until('the card', () => act('edit'));
+    await settle();
+    assert(d.activeElement === act('edit'), 'Save returns focus to Edit');
+  });
+
+  test('ba1ac3f: only web links become links', async () => {
+    await popup([miss('a', { url: 'javascript:alert(1)' }), miss('b', { url: 'data:text/html,x' }), miss('c', { url: 'https://example.test/q' })], 'recent');
+    const hrefs = [...d.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
+    assert(hrefs.includes('https://example.test/q'), 'an https source is linked');
+    assertEqual(hrefs.filter((h) => !/^https?:/.test(h)), [], 'an imported javascript: or data: URL is never linked');
+  });
+
+  // ---- capture (content scripts on the Udemy fixture) -------------------
+  // The panel only mounts in a frame at least 480px wide, so 'panel' tests widen it.
+  const exam = async (width = 400) => {
+    frame.style.width = width + 'px';
+    await open('exam.html?r=' + Math.random());
+    await until('the content scripts', () => w.CertBuddyStore && w.CertBuddyAdapters &&
+      (width < 480 || d.getElementById('cert-buddy-root')));
+    S = w.CertBuddyStore;
+  };
+  const panel = () => d.getElementById('cert-buddy-root').shadowRoot;
+
+  test('21a9376: the confidence prompt fits a 400px window', async () => {
+    await exam();
+    await S.setMode('deep');
+    await settle();
+    d.getElementById('btnShowResult').click();
+    const toast = await until('the prompt', () => {
+      const host = d.getElementById('cert-buddy-outcomes-root');
+      const t = host && host.shadowRoot.getElementById('toast');
+      return t && !t.hidden && t;
+    });
+    await sleep(700); // entrance animation
+    const rects = [toast, ...toast.querySelectorAll('button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+    const left = Math.round(Math.min(...rects.map((r) => r.left)));
+    const right = Math.round(Math.max(...rects.map((r) => r.right)));
+    assert(left >= 0 && right <= w.innerWidth, `the prompt and its buttons are on screen (${left} to ${right} of ${w.innerWidth})`);
+  });
+
+  test('5f5d075: a second Save while saving is ignored', async () => {
+    await exam(600);
+    panel().getElementById('launcher').click();
+    const save = panel().getElementById('saveWithoutReason');
+    save.click();
+    save.click();
+    await sleep(400);
+    const misses = await S.getMisses();
+    assertEqual(misses.map((m) => m.attempts.length), [1], 'one question saved once counts one attempt');
+  });
+
+  test('d68922d: panel fields are named', async () => {
+    await exam(600);
+    panel().getElementById('launcher').click();
+    assertEqual(['discSelect', 'topicSearch'].filter((id) => !panel().getElementById(id).getAttribute('aria-label')), [],
+      'the panel\'s "turns on" and topic search fields have accessible names');
+  });
+
+  test('v0.17.1: the question number is not part of its identity', async () => {
+    await exam();
+    const stem = d.querySelector('[data-purpose="question-content"] p');
+    const text = stem.textContent;
+    const read = (n) => { stem.textContent = `Question ${n}: ${text}`; return w.CertBuddyAdapters.extract(); };
+    const a = read(7), b = read(12);
+    assertEqual([S.fingerprint(a.question) === S.fingerprint(b.question), a.qnum, b.qnum], [true, 7, 12],
+      'the same question under a new number is still the same question, and keeps its number');
+  });
+
+  for (const t of tests) {
+    line('group', t.name);
+    try { await t.fn(); } catch (e) { assert(false, 'did not finish: ' + e.message); }
+  }
+
+  const summary = document.getElementById('summary');
+  summary.className = fail === 0 ? 'pass' : 'fail';
+  summary.textContent = `${pass}/${pass + fail} assertions passed` + (fail ? ` — ${fail} FAILED` : ' — ALL PASS');
+  window.__testSummary = { pass, fail, total: pass + fail };
+})();
+</script>
+</body>
+</html>

@@ -49,6 +49,17 @@ definitely right.
 
 ## Fixtures
 
+### `popup-tests.html` — self-checking regression tests
+Open it over http and keep the tab in front. It shows pass/fail like
+`../test.html` and sets `window.__testSummary = {pass, fail, total}`. Each test
+is named after the fix it guards, and loads `popup-harness.html` or `exam.html`
+in a frame with a fresh mock store. The one console error about quota is the
+failed-save test refusing a write on purpose. The tagger panel only mounts in a
+frame at least 480px wide, so those tests widen the frame.
+
+Clicks and key presses are sent from script, so this does not prove the Tab
+order, focus outlines or real mouse timing.
+
 ### `mock-chrome.js`
 Not a page — a shared script every other fixture (except `popup-harness.html`,
 which loads it the same way) includes first. Fills in `chrome.runtime`
