@@ -380,6 +380,8 @@
       disc: data.disc,
       notes: '',
       triaged: false,
+      // A real miss: it clears a "guessed" mark left by an earlier lucky right.
+      shaky: false,
       qnum: data.qnum ?? null,
       qtotal: data.qtotal ?? null,
       // Handed down from handleCandidate's single measurement — see the

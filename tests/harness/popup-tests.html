@@ -263,6 +263,14 @@
       'the same question under a new number is still the same question, and keeps its number');
   });
 
+  test('a real miss clears an earlier guess', async () => {
+    await exam();
+    await S.addMiss({ question: w.CertBuddyAdapters.extract().question, shaky: true, confidence: 'guessed' });
+    d.getElementById('btnShowResult').click(); // the fixture answers "Incorrect"
+    const m = await until('the second attempt', async () => (await S.getMisses()).find((x) => x.attempts.length === 2));
+    assertEqual([m.shaky, (await S.getMisses()).length], [false, 1], 'the record is no longer marked guessed');
+  });
+
   // ---- agreement to save ------------------------------------------------
   const CK = 'certbuddy.consent';
   const everything = () => w.chrome.storage.local.get(null);
