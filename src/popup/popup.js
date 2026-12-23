@@ -1015,7 +1015,10 @@
 
   function switchTab(name) {
     for (const t of document.querySelectorAll('.tab')) {
-      t.classList.toggle('active', t.dataset.tab === name);
+      const selected = t.dataset.tab === name;
+      t.classList.toggle('active', selected);
+      t.setAttribute('aria-selected', String(selected));
+      t.tabIndex = selected ? 0 : -1;
     }
     for (const p of document.querySelectorAll('.pane')) {
       p.hidden = p.id !== 'tab-' + name;
@@ -1046,9 +1049,24 @@
     (t) => `<option value="${esc(t.label)}"></option>`
   ).join('');
 
-  document.querySelectorAll('.tab').forEach((t) =>
-    t.addEventListener('click', () => switchTab(t.dataset.tab))
-  );
+  const tabs = [...$('tabsNav').querySelectorAll('.tab')];
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+    tab.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      let next;
+      switch (e.key) {
+        case 'ArrowLeft': next = (index - 1 + tabs.length) % tabs.length; break;
+        case 'ArrowRight': next = (index + 1) % tabs.length; break;
+        case 'Home': next = 0; break;
+        case 'End': next = tabs.length - 1; break;
+        default: return;
+      }
+      e.preventDefault();
+      switchTab(tabs[next].dataset.tab);
+      tabs[next].focus();
+    });
+  });
 
   $('search').addEventListener('input', renderRecent);
 

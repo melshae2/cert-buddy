@@ -103,6 +103,35 @@
   const test = (name, fn) => tests.push({ name, fn });
 
   // ---- popup ------------------------------------------------------------
+  test('Popup tabs announce selection and support arrow, Home and End keys', async () => {
+    await popup([miss('a')], null);
+    const tabs = [...d.querySelectorAll('[role="tablist"] [role="tab"]')];
+    assertEqual(tabs.map((t) => t.textContent), ['Weak areas', 'Recent', 'Data'], 'tabs have accessible roles and labels');
+    const checkSelected = (index) => {
+      assertEqual(tabs.map((t) => [t.getAttribute('aria-selected'), t.tabIndex]),
+        tabs.map((_, i) => [String(i === index), i === index ? 0 : -1]), 'only the selected tab is a tab stop');
+      for (const [i, t] of tabs.entries()) {
+        const panel = d.getElementById(t.getAttribute('aria-controls'));
+        assert(panel && panel.getAttribute('role') === 'tabpanel' &&
+          panel.getAttribute('aria-labelledby') === t.id && panel.hidden === (i !== index), 'each tab labels its panel');
+      }
+    };
+    const press = (index, key) => tabs[index].dispatchEvent(new w.KeyboardEvent('keydown', { key, bubbles: true }));
+    checkSelected(0);
+    tabs[0].focus();
+    press(0, 'ArrowLeft');
+    assert(d.activeElement === tabs[2], 'Left wraps to the last tab');
+    checkSelected(2);
+    press(2, 'Home');
+    press(0, 'ArrowRight');
+    assert(d.activeElement === tabs[1], 'Right moves focus and selection');
+    checkSelected(1);
+    press(1, 'End');
+    assert(d.activeElement === tabs[2], 'End focuses the last tab');
+    tabs[0].click();
+    checkSelected(0);
+  });
+
   test('90217cd: a double click counts once', async () => {
     await popup([miss('a'), miss('b'), miss('c')]);
     let button = act('right');

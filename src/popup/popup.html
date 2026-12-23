@@ -56,14 +56,14 @@
       <section class="focus-card" id="focusCard" hidden></section>
 
       <div class="dash-left">
-        <nav class="tabs" id="tabsNav">
-          <button class="tab active" data-tab="weak">Weak areas</button>
-          <button class="tab" data-tab="recent">Recent</button>
-          <button class="tab" data-tab="data">Data</button>
-        </nav>
+        <div class="tabs" id="tabsNav" role="tablist" aria-label="Study dashboard">
+          <button class="tab active" id="tab-button-weak" data-tab="weak" role="tab" aria-controls="tab-weak" aria-selected="true">Weak areas</button>
+          <button class="tab" id="tab-button-recent" data-tab="recent" role="tab" aria-controls="tab-recent" aria-selected="false" tabindex="-1">Recent</button>
+          <button class="tab" id="tab-button-data" data-tab="data" role="tab" aria-controls="tab-data" aria-selected="false" tabindex="-1">Data</button>
+        </div>
 
         <main id="mainPanes">
-          <section id="tab-weak" class="pane">
+          <section id="tab-weak" class="pane" role="tabpanel" aria-labelledby="tab-button-weak" tabindex="0">
             <div id="weakList" class="list"></div>
             <details id="reasonDetails">
               <summary class="minihead"><span class="label">Why you miss them<span class="count" id="reasonCount"></span></span></summary>
@@ -75,7 +75,7 @@
             </details>
           </section>
 
-          <section id="tab-recent" class="pane" hidden>
+          <section id="tab-recent" class="pane" role="tabpanel" aria-labelledby="tab-button-recent" hidden>
             <div class="filterbar" id="filterbar" hidden>
               Filtered to <b id="filterLabel"></b>
               <button class="link" id="clearFilter">clear</button>
@@ -84,7 +84,7 @@
             <div id="recentList" class="list"></div>
           </section>
 
-          <section id="tab-data" class="pane" hidden>
+          <section id="tab-data" class="pane" role="tabpanel" aria-labelledby="tab-button-data" tabindex="0" hidden>
             <p class="note">
               Everything lives in this browser's local storage. Nothing is uploaded.
               Export regularly if you care about the data.
