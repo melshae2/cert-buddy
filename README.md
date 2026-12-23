@@ -22,6 +22,10 @@ short list of topics to fix.
 
 ## What it does
 
+Nothing is saved until you agree. The popup and dashboard ask once, with **I
+agree** and **Not now**. People updating from an earlier version are asked too,
+and their saved records are left as they are.
+
 - **Captures every miss automatically.** When the practice site reveals an
   answer, Cert Buddy saves the question, your answer, the correct answer, the
   AWS topics involved, the phrase the question turns on ("MOST cost-effective",
@@ -54,7 +58,9 @@ Cert Buddy isn't on the Chrome Web Store yet, so you load it directly:
    `git clone https://github.com/melshae2/cert-buddy.git`.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load
    unpacked**, and select the folder.
-3. Pin the extension, then open a practice exam.
+3. Pin the extension, click it, and read the notice. **I agree** turns saving
+   on.
+4. Open a practice exam.
 
 After updating the code, click ⟳ on the extension's card and reload the exam
 tab.
@@ -89,6 +95,26 @@ record, and your data.
 - Everything is stored in `chrome.storage.local` in your browser. There is no
   account, no server, and no analytics, and the extension makes no network
   requests.
+- **What is saved:** practice questions, your answers and the correct ones,
+  results, confidence ratings, time taken, page addresses, topics, your notes,
+  your settings and your choice about saving.
+- **Before you agree**, or after **Not now**, the only thing stored is that
+  choice. No records, answer log, daily copies or timing, and no capture
+  prompts. A practice page shows just the badge, which opens the notice. You
+  can still export and delete.
+- **Turning saving off:** use **Turn off saving** at the top of the popup or
+  dashboard. Capture stops at once. What is already saved stays until you
+  delete it.
+- **Deleting one record** removes it from the list, the answer log, the daily
+  copies and future exports. Files you already exported are not changed. If
+  another record has the same question, it keeps all its data, and the
+  answer-log entry they share stays until the last one is deleted.
+- **Undo** lasts 8 seconds, while the window stays open. It overwrites nothing
+  saved since. If you missed the same question again in that time, you get one
+  record: newer values win, and attempts, notes and facts from both are kept.
+  There is no Undo while saving is off, because Undo saves.
+- **Delete everything** (Data tab) empties the extension's storage, including
+  your agreement.
 - **Permissions:** `storage` to save records; host access to `udemy.com` and
   `tutorialsdojo.com` to run on those sites; `activeTab` and `scripting` only
   when you click "Enable logging on this page" somewhere else.
@@ -112,8 +138,6 @@ record, and your data.
 - **Two tabs saving at the same moment keep only one of the two changes.**
   Saves within one page are safe; saves from separate tabs aren't coordinated
   yet.
-- **Undo can leave a duplicate.** If you delete a miss, miss the same question
-  again and then press Undo, you get two records for it.
 - Tested in Chrome. Other Chromium browsers (Edge, Brave) should work but
   haven't been tested.
 

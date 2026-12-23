@@ -20,6 +20,20 @@
       </div>
     </header>
 
+    <section class="consent" id="consent" aria-labelledby="consentTitle" hidden>
+      <h2 id="consentTitle" tabindex="-1"></h2>
+      <div id="consentBody"></div>
+      <div class="consent-actions">
+        <button type="button" class="btn" id="agree">I agree</button>
+        <button type="button" class="btn" id="notNow">Not now</button>
+      </div>
+    </section>
+
+    <p class="saving-row" id="savingRow" hidden>
+      <span id="savingText" tabindex="-1" role="status"></span>
+      <button type="button" class="link" id="savingBtn"></button>
+    </p>
+
     <div class="tabbar" id="notUdemyBar" hidden>
       <span>Not a supported site —</span>
       <button class="link" id="enableHere">Enable logging on this page</button>

@@ -23,6 +23,11 @@ python3 -m http.server 8000
 
 Then open fixtures under `http://localhost:8000/tests/harness/<file>.html`.
 
+## Agreement to save
+
+`mock-chrome.js` starts every fixture as a user who has agreed to saving. Add
+`?consent=none` to a fixture's URL to start before the choice.
+
 ## THE CACHE LESSON (read this before debugging a "why didn't my change show up")
 
 Two independent things get cached by the browser, and bumping only one of

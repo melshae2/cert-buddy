@@ -122,6 +122,33 @@
     });
   }
 
+  // Nothing is captured, timed or prompted until you agree (false until the
+  // stored answer is read). The store refuses the write anyway.
+  let agreed = false;
+  function applyConsent(state) {
+    agreed = state === 'agreed';
+    if (agreed) noteSighting();
+    else forgetEverything();
+  }
+  Store.getConsent().then(applyConsent);
+  Store.onConsentChange(applyConsent);
+
+  function forgetEverything() {
+    if (gateFp) skipGate(); // let a held click through
+    if (toastShadow) {
+      hideToast();
+      hideGateToast();
+      hideSlimToast();
+      hidePill();
+    }
+    pendingPre.clear();
+    preHandledFps.clear();
+    submitSnapshots.clear();
+    firstSeen.clear();
+    lastSightedFp = '';
+    lastLogged = null;
+  }
+
   function safe(fn, fallback) {
     try {
       return fn();
@@ -216,6 +243,7 @@
   }
 
   function handleCandidate(el, forcedOutcome) {
+    if (!agreed) return;
     const t = safe(() => (el.innerText || el.textContent || '').trim(), '');
     const outcome = forcedOutcome || (/^correct/i.test(t) ? 'correct' : 'incorrect');
 
@@ -283,6 +311,7 @@
       seconds
     })
       .then(({ record, deduped }) => {
+        if (!agreed) return;
         if (outcome === 'incorrect') autoCaptureMiss(data, seconds, pending, confAt);
         if (deduped) {
           // A pending entry surviving on an fp that already had an outcome
@@ -480,6 +509,7 @@
    * this stays cheap to call from a hot MutationObserver callback.
    */
   function noteSighting() {
+    if (!agreed) return;
     const data = safe(() => Adapters.extract(), null);
     const fp = data ? Store.fingerprint(data.question) : '';
     if (fp && fp !== lastSightedFp && !firstSeen.has(fp)) {
@@ -1601,7 +1631,7 @@
    * proceeds normally — a broken gate must never block the user's exam.
    */
   function onDocumentClickCapture(e) {
-    if (passingThrough) return;
+    if (passingThrough || !agreed) return;
     let matchedEl = null;
     let engaged = false;
     try {
@@ -1822,7 +1852,7 @@
       // below — this is a capture-phase listener on window, so it sees the
       // event before that handler runs). Checked once, up front, for every
       // branch below (gate included).
-      if (isTypingTarget(e)) return;
+      if (!agreed || isTypingTarget(e)) return;
 
       // v0.21.0 — captured-pill note shortcut, checked before everything
       // else: N (either case) opens the slim toast for the miss the pill

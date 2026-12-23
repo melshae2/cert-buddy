@@ -321,6 +321,23 @@
   `;
   shadow.appendChild(wrap);
 
+  // Before agreement the badge (or Alt+M) opens this instead of the panel.
+  const notice = document.createElement('section');
+  notice.className = 'panel';
+  notice.id = 'notice';
+  notice.hidden = true;
+  notice.setAttribute('role', 'dialog');
+  notice.setAttribute('aria-labelledby', 'noticeTitle');
+  notice.innerHTML = `
+    <header><h1 id="noticeTitle" tabindex="-1">${Store.NOTICE.title}</h1>
+      <button type="button" class="x" id="noticeClose" title="Close (Esc)" aria-label="Close">×</button></header>
+    ${Store.NOTICE.body.map((p) => `<p>${p}</p>`).join('')}
+    <div class="row">
+      <button type="button" class="btn" id="noticeAgree">I agree</button>
+      <button type="button" class="btn" id="noticeNotNow">Not now</button>
+    </div>`;
+  shadow.appendChild(notice);
+
   const $ = (id) => shadow.getElementById(id);
   const panel = $('panel');
   const launcher = $('launcher');
@@ -449,7 +466,41 @@
   }
 
   // ---- open / close ---------------------------------------------------
+  let agreed = false;
+  function openNotice() {
+    notice.hidden = false;
+    launcher.hidden = true;
+    $('noticeTitle').focus();
+  }
+
+  function applyConsent(state) {
+    agreed = state === 'agreed';
+    if (!agreed && !panel.hidden) close();
+    if (agreed && !notice.hidden) close();
+    launcher.title = agreed ? 'Log a miss (⌥M / Alt+M)' : 'Cert Buddy is not saving. Read the notice.';
+    launcher.setAttribute('aria-label', agreed ? 'Log a miss' : 'Cert Buddy is not saving. Read the notice');
+  }
+  Store.getConsent().then(applyConsent);
+  Store.onConsentChange(applyConsent);
+
+  async function choose(e, yes) {
+    // Only a real click or key press: the study page can't answer for you.
+    if (!e.isTrusted) return;
+    await Store.setConsent(yes);
+    applyConsent(yes ? 'agreed' : 'declined');
+    close();
+    showToast(yes ? 'Saving is on.' : 'Saving is off. Nothing new is saved.');
+    launcher.focus();
+  }
+  $('noticeAgree').addEventListener('click', (e) => choose(e, true));
+  $('noticeNotNow').addEventListener('click', (e) => choose(e, false));
+  $('noticeClose').addEventListener('click', () => {
+    close();
+    launcher.focus();
+  });
+
   function open() {
+    if (!agreed) return openNotice();
     setMode('compact');
     const data = Adapters.extract();
     lastExtraction = data;
@@ -587,6 +638,7 @@
 
   function close() {
     panel.hidden = true;
+    notice.hidden = true;
     launcher.hidden = badgeHidden;
     $('suggList').hidden = true;
   }
@@ -861,7 +913,7 @@
       const isM = e.code === 'KeyM' || e.key === 'm' || e.key === 'M' || e.key === 'µ';
       if (e.altKey && !e.ctrlKey && !e.metaKey && isM) {
         e.preventDefault();
-        panel.hidden ? open() : close();
+        panel.hidden && notice.hidden ? open() : close();
       }
     },
     true

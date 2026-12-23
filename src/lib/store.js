@@ -7,6 +7,45 @@
  */
 (function (root) {
   const KEY = 'certbuddy.v1';
+  // The agreement to save, kept apart from the data: {v: 1, agreed: bool}.
+  const CONSENT_KEY = 'certbuddy.consent';
+  // One wording for the popup, the dashboard and the in-page notice.
+  const NOTICE = {
+    title: 'Save your missed questions?',
+    body: [
+      'Cert Buddy saves practice questions, your answers, the results, how sure you said you were, time taken, page addresses and your notes.',
+      'It keeps them in this browser only. Nothing is sent anywhere.',
+      'To delete them, use Delete on a record or Delete everything in the Data tab. You can turn saving off at any time.'
+    ]
+  };
+
+  // Bumped whenever the stored agreement changes, so a save that is between
+  // its check and its write sees a withdrawal made elsewhere.
+  let consentChanges = 0;
+  const storageEvents = globalThis.chrome && chrome.storage && chrome.storage.onChanged;
+  if (storageEvents && storageEvents.addListener) {
+    storageEvents.addListener((changes, area) => {
+      if (area === 'local' && changes[CONSENT_KEY]) consentChanges++;
+    });
+  }
+
+  /** 'agreed', 'declined' or 'unasked'. Anything doubtful is 'unasked'. */
+  async function getConsent() {
+    try {
+      const value = (await chrome.storage.local.get(CONSENT_KEY))[CONSENT_KEY];
+      if (value && value.v === 1 && value.agreed === true) return 'agreed';
+      if (value && value.v === 1 && value.agreed === false) return 'declined';
+    } catch (e) {
+      console.debug('[Cert Buddy] could not read the agreement', e);
+    }
+    return 'unasked';
+  }
+
+  function notAgreed() {
+    const err = new Error('Saving is off. Agree to saving first.');
+    err.name = 'CertBuddyNotAgreed';
+    return err;
+  }
 
   const emptyDb = () => ({
     version: 2,
@@ -283,6 +322,27 @@
   }
 
   const isRecord = (r) => !!r && typeof r === 'object';
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const fpOf = (m) => m.fp || fingerprint(m.question);
+
+  // What deleteMiss took, by id, in memory only: Undo dies with the page.
+  const deleted = new Map();
+
+  const blank = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+
+  /** A deleted record (or answer-log entry) joined with one saved since. */
+  function mergeBack(old, now) {
+    const merged = { ...old };
+    for (const [k, v] of Object.entries(now)) if (!blank(v) || !(k in old)) merged[k] = v;
+    const times = (k) => [...new Set([...list(old[k]), ...list(now[k])])].sort((a, b) => a - b);
+    for (const k of ['attempts', 'rights']) if (old[k] || now[k]) merged[k] = times(k);
+    for (const k of ['notes', 'fact']) {
+      if (old[k] && now[k] && old[k] !== now[k]) merged[k] = old[k] + ' · ' + now[k];
+    }
+    merged.ts = Math.max(old.ts || 0, now.ts || 0);
+    if ('triaged' in merged) merged.triaged = !!(old.triaged || now.triaged);
+    return merged;
+  }
 
   async function read() {
     const bag = await chrome.storage.local.get(KEY);
@@ -324,8 +384,14 @@
    * (they all already `await write(db)`) sees a rejected promise instead of
    * data quietly not being saved.
    */
-  async function write(db) {
+  async function write(db, { removal = false } = {}) {
+    // The one agreement check: every write of saved data comes through here.
+    // `removal` is only for a delete, which adds nothing.
     const attempt = async (payload) => {
+      if (!removal) {
+        const before = consentChanges;
+        if ((await getConsent()) !== 'agreed' || before !== consentChanges) throw notAgreed();
+      }
       await chrome.storage.local.set({ [KEY]: payload });
       const err = globalThis.chrome && chrome.runtime && chrome.runtime.lastError;
       if (err) throw new Error(err.message || 'chrome.storage.local.set failed');
@@ -340,6 +406,7 @@
         db.backups = payload.backups; // keep the caller's db in sync with what landed
         return db;
       } catch (err) {
+        if (err.name === 'CertBuddyNotAgreed') throw err;
         if (!Array.isArray(payload.backups) || !payload.backups.length) throw err;
         payload = { ...payload, backups: payload.backups.slice(0, -1) };
       }
@@ -468,7 +535,28 @@
 
   const Store = {
     KEY,
+    CONSENT_KEY,
+    NOTICE,
     newId,
+
+    getConsent,
+
+    /** Records "I agree" (true), or "Not now" and withdrawal (false). Not
+     *  queued: turning saving off must not wait behind a pending save. */
+    async setConsent(agreed) {
+      consentChanges++;
+      await chrome.storage.local.set({ [CONSENT_KEY]: { v: 1, agreed: agreed === true } });
+      const err = chrome.runtime && chrome.runtime.lastError;
+      if (err) throw new Error(err.message || 'could not record the choice');
+    },
+
+    /** Calls `fn` with the new state when it changes, here or elsewhere. */
+    onConsentChange(fn) {
+      if (!storageEvents || !storageEvents.addListener) return;
+      storageEvents.addListener((changes, area) => {
+        if (area === 'local' && changes[CONSENT_KEY]) getConsent().then(fn);
+      });
+    },
 
     async getAll() {
       return read();
@@ -719,24 +807,97 @@
       return m;
     },
 
+    /**
+     * Removes a miss everywhere it is saved: the list, its answer-log entry
+     * and the daily copies, so later exports don't carry it either.
+     *
+     * Same question on another record: that record keeps all its own data,
+     * and the answer-log entry (one per question) stays until the last record
+     * with that question is deleted.
+     *
+     * Works on what is stored, not read()'s tidied copy, so no other record
+     * changes, and Undo can put back exactly what was there.
+     */
     async deleteMiss(id) {
-      const db = await read();
-      const before = db.misses.length;
-      db.misses = db.misses.filter((m) => m.id !== id);
-      if (db.misses.length !== before) await write(db);
-      return before - db.misses.length;
+      const db = (await chrome.storage.local.get(KEY))[KEY];
+      if (!db || !Array.isArray(db.misses)) return 0;
+      const mine = (m) => isRecord(m) && m.id === id;
+      const gone = db.misses.filter(mine);
+      if (!gone.length) return 0;
+
+      const backups = Array.isArray(db.backups) ? db.backups : [];
+      const copies = backups.flatMap((b) => list(b && b.misses).filter(mine));
+      const kept = db.misses.filter((m) => !mine(m));
+      const stillAsked = new Set(kept.filter(isRecord).map(fpOf));
+      const dropFps = new Set([...gone, ...copies].map(fpOf).filter((fp) => fp && !stillAsked.has(fp)));
+      const logged = (o) => isRecord(o) && dropFps.has(o.fp);
+
+      // What was taken, with its position, for Undo.
+      const taken = { had: new Set(kept.filter(isRecord).map((m) => m.id)), backups: [] };
+      const cut = (arr, test, into) =>
+        list(arr).filter((x, i) => !(test(x) && into.push([i, x])));
+      taken.misses = [];
+      taken.outcomes = [];
+      db.misses = cut(db.misses, mine, taken.misses);
+      if (db.outcomes) db.outcomes = cut(db.outcomes, logged, taken.outcomes);
+      for (const b of backups) {
+        if (!isRecord(b)) continue;
+        const from = { ts: b.ts, misses: [], outcomes: [] };
+        if (b.misses) b.misses = cut(b.misses, mine, from.misses);
+        if (b.outcomes) b.outcomes = cut(b.outcomes, logged, from.outcomes);
+        if (from.misses.length || from.outcomes.length) taken.backups.push(from);
+      }
+      await write(db, { removal: true });
+      deleted.set(id, taken);
+      return gone.length;
     },
 
     /**
-     * Undo for deleteMiss: pushes a previously-deleted record back in and
-     * re-sorts, same ordering rule as everywhere else (newest ts first).
+     * Undo for deleteMiss, on the page that deleted. Puts back what was taken
+     * and overwrites nothing saved since: if the question was saved again, the
+     * two become one record (newer values win; attempts, rights and notes are
+     * kept from both) instead of a duplicate.
      */
     async restoreMiss(record) {
-      const db = await read();
-      db.misses = db.misses.filter((m) => m.id !== record.id);
-      db.misses.push(record);
-      db.misses.sort((a, b) => b.ts - a.ts);
+      const db = (await chrome.storage.local.get(KEY))[KEY] || emptyDb();
+      const taken = deleted.get(record.id) ||
+        { had: new Set(), misses: [[0, record]], outcomes: [], backups: [] };
+
+      const now = list(db.misses).slice();
+      db.misses = now.slice();
+      const becameId = new Map(); // deleted id -> the record it was merged into
+      for (const [i, m] of taken.misses) {
+        const fp = fpOf(m);
+        const twin = now.find((x) => isRecord(x) &&
+          (x.id === m.id || (fp && fpOf(x) === fp && !taken.had.has(x.id))));
+        if (!twin) { db.misses.splice(i, 0, m); continue; }
+        becameId.set(m.id, twin.id);
+        db.misses[db.misses.indexOf(twin)] = mergeBack(m, twin);
+      }
+      db.misses.sort((a, b) => ((b && b.ts) || 0) - ((a && a.ts) || 0));
+
+      const outcomes = list(db.outcomes).slice();
+      db.outcomes = outcomes.slice();
+      for (const [i, o] of taken.outcomes) {
+        const twin = outcomes.find((x) => isRecord(x) && x.fp === o.fp);
+        if (!twin) db.outcomes.splice(i, 0, o);
+        else db.outcomes[db.outcomes.indexOf(twin)] = mergeBack(o, twin);
+      }
+
+      for (const from of taken.backups) {
+        const b = list(db.backups).find((x) => isRecord(x) && x.ts === from.ts);
+        if (!b) continue; // that daily copy has since been replaced
+        const ids = new Set(list(b.misses).map((m) => m && m.id));
+        for (const [i, m] of from.misses) {
+          const id = becameId.get(m.id) || m.id;
+          if (!ids.has(id)) b.misses.splice(i, 0, id === m.id ? m : { ...m, id });
+        }
+        const fps = new Set(list(b.outcomes).map((o) => o && o.fp));
+        for (const [i, o] of from.outcomes) if (!fps.has(o.fp)) b.outcomes.splice(i, 0, o);
+      }
+
       await write(db);
+      deleted.delete(record.id);
       return record;
     },
 
@@ -983,6 +1144,7 @@
      * survives those.
      */
     async snapshotIfDue() {
+      if ((await getConsent()) !== 'agreed') return false;
       const db = await read();
       const newest = db.backups[0];
       if (newest && Date.now() - newest.ts < 86400000) return false;
@@ -1137,7 +1299,9 @@
       db.settings.lastExportAt = Date.now();
       // A full or failing store is exactly when the export matters most, so
       // not being able to record the export time must not stop it.
-      await write(db).catch((e) => console.warn('[Cert Buddy] could not record export time', e));
+      await write(db).catch((e) => {
+        if (e.name !== 'CertBuddyNotAgreed') console.warn('[Cert Buddy] could not record export time', e);
+      });
       return json;
     },
 
@@ -1182,8 +1346,10 @@
       };
     },
 
+    /** Everything the extension has stored, the agreement included. */
     async clearAll() {
-      await chrome.storage.local.remove(KEY);
+      await chrome.storage.local.clear();
+      deleted.clear();
     }
   };
 

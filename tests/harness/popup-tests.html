@@ -81,9 +81,10 @@
     exam: 'INV-C01', host: 'example.test', yourAnswer: 'blue widget', correctAnswer: 'green widget',
     topics: ['ec2'], triaged: true, ...extra
   });
-  async function popup(misses, tab = 'recent') {
+  async function popup(misses, tab = 'recent', query = '') {
+    frame.style.width = '400px';
     const seed = { version: 2, misses };
-    await open('popup-harness.html?r=' + Math.random() + '&seed=' + encodeURIComponent(JSON.stringify(seed)));
+    await open('popup-harness.html?r=' + Math.random() + '&seed=' + encodeURIComponent(JSON.stringify(seed)) + query);
     await until('the popup', () => w.__popupHarnessReady &&
       d.getElementById('statTotal').textContent === String(misses.length) &&
       [...d.styleSheets].some((s) => /popup\.css/.test(s.href || '')));
@@ -94,6 +95,9 @@
   const act = (name) => d.querySelector(`#recentList [data-act="${name}"]`);
   const stored = async () => (await S.getMisses());
   const click = (el, detail = 1) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  // Delete asks first; this answers yes.
+  const yes = () => d.querySelector('#recentList [data-act="delete-yes"]');
+  const remove = () => { click(act('delete')); if (yes()) click(yes()); };
   const toastText = () => d.getElementById('toast').hidden ? '' : d.getElementById('toastMsg').textContent;
   const unnamed = (root) => [...root.querySelectorAll('input:not([type=file]),select,textarea')]
     .filter((e) => !(e.labels && e.labels.length) && !e.getAttribute('aria-label'))
@@ -113,7 +117,7 @@
     assertEqual((await stored()).reduce((n, m) => n + m.rights.length, 0), 1, 'double click on "got it right" records one right');
 
     button = act('delete');
-    click(button, 1);
+    remove();
     await until('the redraw', () => act('delete') && act('delete') !== button);
     click(act('delete'), 2);
     await settle();
@@ -125,7 +129,7 @@
     await S.updateMiss('a', { notes: 'added elsewhere' }); // the study page, after the card was drawn
     await S.addMiss({ question: `${Q}, number a` });
     const before = (await stored())[0];
-    click(act('delete'));
+    remove();
     await until('the undo toast', () => toastText());
     d.getElementById('toastUndo').click();
     await until('the record', async () => (await stored()).length === 1);
@@ -148,12 +152,13 @@
     await popup([miss('a'), miss('b')]);
     const realSet = w.chrome.storage.local.set;
     w.chrome.storage.local.set = async () => { throw new Error('QUOTA_BYTES quota exceeded'); };
-    click(act('delete'));
+    remove();
     await until('a message', () => /Couldn't save/.test(toastText())).catch(() => {});
     assert(/Couldn't save/.test(toastText()), 'a refused delete shows a message');
     assert(d.getElementById('toastUndo').hidden, '...with no Undo button, since nothing was deleted');
     w.chrome.storage.local.set = realSet;
-    click(act('delete'));
+    if (act('keep')) click(act('keep'));
+    remove();
     await until('the delete toast', () => /deleted/.test(toastText()));
     assert(!d.getElementById('toastUndo').hidden, 'the next successful delete offers Undo again');
   });
@@ -204,9 +209,9 @@
 
   // ---- capture (content scripts on the Udemy fixture) -------------------
   // The panel only mounts in a frame at least 480px wide, so 'panel' tests widen it.
-  const exam = async (width = 400) => {
+  const exam = async (width = 400, query = '') => {
     frame.style.width = width + 'px';
-    await open('exam.html?r=' + Math.random());
+    await open('exam.html?r=' + Math.random() + query);
     await until('the content scripts', () => w.CertBuddyStore && w.CertBuddyAdapters &&
       (width < 480 || d.getElementById('cert-buddy-root')));
     S = w.CertBuddyStore;
@@ -256,6 +261,122 @@
     const a = read(7), b = read(12);
     assertEqual([S.fingerprint(a.question) === S.fingerprint(b.question), a.qnum, b.qnum], [true, 7, 12],
       'the same question under a new number is still the same question, and keeps its number');
+  });
+
+  // ---- agreement to save ------------------------------------------------
+  const CK = 'certbuddy.consent';
+  const everything = () => w.chrome.storage.local.get(null);
+  const shown = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
+  const id = (x) => d.getElementById(x);
+
+  test('consent: the popup asks, "Not now" is remembered, and you can withdraw', async () => {
+    await popup([miss('a')], null, '&consent=none');
+    await settle();
+    const before = JSON.stringify(await everything());
+    assert(shown(id('consent')), 'the notice is shown to someone who was never asked, records or not');
+    assert(!(await everything())[CK] && JSON.stringify(await everything()) === before, 'just opening the popup stores no choice and changes nothing');
+    const [yes, no] = [id('agree'), id('notNow')].map((b) => b.getBoundingClientRect());
+    assertEqual([Math.round(yes.width), Math.round(yes.height)], [Math.round(no.width), Math.round(no.height)], '"I agree" and "Not now" are the same size');
+    assertEqual(d.querySelectorAll('#consent input').length, 0, 'there is no box to pre-tick');
+    assert(d.documentElement.scrollWidth <= 400, 'the notice does not scroll the popup sideways');
+    id('notNow').click();
+    await until('the declined line', () => shown(id('savingRow')));
+    await settle();
+    assertEqual((await everything())[CK], { v: 1, agreed: false }, '"Not now" is remembered');
+    assert(!shown(id('consent')) && /off/.test(id('savingText').textContent), 'the notice closes and the popup says saving is off');
+    assertEqual(d.activeElement.id, 'savingText', 'focus moves to the result of "Not now"');
+    id('savingBtn').click();
+    assert(shown(id('consent')) && d.activeElement.id === 'consentTitle', 'the notice can be read again, with focus on it');
+    id('agree').click();
+    await until('saving on', () => /on\./.test(id('savingText').textContent));
+    await settle();
+    assertEqual((await everything())[CK], { v: 1, agreed: true }, '"I agree" is recorded');
+    assertEqual(d.activeElement.id, 'savingText', 'focus moves to the result of "I agree"');
+    id('savingBtn').click();
+    await until('saving off', () => /off/.test(id('savingText').textContent));
+    assertEqual([(await everything())[CK].agreed, (await stored()).length], [false, 1], 'withdrawing keeps the saved records');
+  });
+
+  test('consent: an open popup follows a withdrawal made elsewhere', async () => {
+    await popup([miss('a')]);
+    await w.chrome.storage.local.set({ [CK]: { v: 1, agreed: false } });
+    await until('the line', () => shown(id('savingRow')) && /off/.test(id('savingText').textContent));
+    click(act('right'));
+    await settle();
+    assertEqual((await stored())[0].rights.length, 0, 'a change made after withdrawal is not saved');
+    assert(/Saving is off/.test(toastText()), '...and the popup says why');
+  });
+
+  const reveal = async () => { id('btnShowResult').click(); await sleep(700); };
+  const prompts = () => {
+    const host = id('cert-buddy-outcomes-root');
+    return host ? [...host.shadowRoot.querySelectorAll('#toast,#toastGate,#toastSlim,#pill')].filter((e) => !e.hidden).length : 0;
+  };
+
+  test('consent: on a practice page, only the badge until you agree', async () => {
+    await exam(600, '&consent=none');
+    await settle();
+    await reveal();
+    assertEqual(await everything(), {}, 'a revealed miss stores nothing: no record, answer log or timing');
+    assertEqual(prompts(), 0, 'no capture prompt appears');
+    panel().getElementById('launcher').click();
+    const notice = panel().getElementById('notice');
+    assert(notice && !notice.hidden && panel().getElementById('panel').hidden, 'the badge opens the notice, not the capture panel');
+    panel().getElementById('noticeAgree').click(); // sent by script, as a study page could
+    await settle();
+    assertEqual(await everything(), {}, 'a scripted click cannot agree for you');
+  });
+
+  test('consent: withdrawing while a practice page is open stops capture at once', async () => {
+    await exam(600);
+    await S.setMode('deep');
+    await settle();
+    await reveal();
+    assert(prompts() > 0, 'a prompt is up while saving is on');
+    await w.chrome.storage.local.set({ [CK]: { v: 1, agreed: false } });
+    await settle();
+    assertEqual(prompts(), 0, 'withdrawal removes the prompt');
+    const before = JSON.stringify(await everything());
+    await sleep(2600); // past the repeat-detection window
+    await reveal();
+    assertEqual(JSON.stringify(await everything()), before, 'a later result saves nothing');
+  });
+
+  // ---- delete -----------------------------------------------------------
+  test('delete: says what goes, removes all of it, and Undo after a repeat makes no duplicate', async () => {
+    await popup([miss('a', { notes: 'first note' }), miss('b')]);
+    const count = async () => (await stored()).length;
+    click(act('delete'));
+    await settle();
+    assertEqual(await count(), 2, 'the first click only asks');
+    const box = d.querySelector('#recentList .confirm');
+    assert(!!box && /answer-log/.test(box.textContent) && /daily copies/.test(box.textContent) && /exports/.test(box.textContent),
+      'before deleting, it says the answer log, daily copies and exports are included');
+    assert(!!box && d.activeElement === act('keep'), 'focus starts on Keep');
+    assert(d.documentElement.scrollWidth <= 400, 'the question does not scroll the popup sideways');
+    if (box) { click(act('keep')); assert(d.activeElement === act('delete'), 'Keep returns focus to Delete'); }
+    remove();
+    await until('the delete', async () => (await count()) === 1);
+    await settle();
+    assertEqual(d.activeElement.id, 'toastUndo', 'focus moves to Undo');
+    await S.addMiss({ question: `${Q}, number a`, notes: 'second note' });
+    d.getElementById('toastUndo').click();
+    await settle();
+    const same = (await stored()).filter((m) => m.question.endsWith('number a'));
+    assertEqual(same.map((m) => [m.attempts.length, m.notes]), [[2, 'first note · second note']],
+      'one record, with both attempts and both notes');
+    assert(d.activeElement.dataset.act === 'delete', 'focus returns to the record');
+  });
+
+  test('delete everything: nothing at all stays in storage', async () => {
+    await popup([miss('a')], 'data');
+    await w.chrome.storage.local.set({ 'something.older': 1 });
+    w.confirm = () => true;
+    id('clear').click();
+    await settle();
+    await settle();
+    assertEqual(await everything(), {}, 'storage is completely empty afterwards, and stays so');
+    assert(shown(id('consent')) && d.activeElement.id === 'consentTitle', 'the notice is back, with focus on it');
   });
 
   for (const t of tests) {

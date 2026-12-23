@@ -50,8 +50,11 @@
   }
 
   // In-memory backing object for chrome.storage.local, exposed for
-  // debugging/inspection from the page console.
-  const backing = {};
+  // debugging/inspection from the page console. Fixtures start as a user who
+  // has agreed to saving; add ?consent=none to start before the choice.
+  const backing = /[?&]consent=none\b/.test(location.search)
+    ? {}
+    : { 'certbuddy.consent': { v: 1, agreed: true } };
   globalThis.__certBuddyMockStorage = backing;
 
   const changeListeners = [];

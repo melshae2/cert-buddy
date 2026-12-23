@@ -594,3 +594,20 @@ main { padding: 12px 14px 18px; }
 .sub, .card, .focus-card, .debrief-card { overflow-wrap: anywhere; }
 /* ...but keep the date and pills on the right from breaking letter by letter. */
 .card .meta > :last-child { overflow-wrap: normal; }
+
+/* --- agreement to save --- */
+.consent {
+  margin: 0 14px 14px; padding: 12px 13px; border-radius: var(--radius);
+  background: var(--raised); border: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.consent[hidden] { display: none; }
+.consent h2 { margin: 0 0 8px; font-size: 14px; }
+.consent p { margin: 0 0 8px; }
+.consent-actions { display: flex; gap: 8px; }
+.consent-actions .btn { flex: 1 1 0; margin: 0; }
+.saving-row { margin: 0 14px 10px; font-size: 11.5px; color: var(--muted); }
+.saving-row[hidden] { display: none; }
+
+.confirm { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.confirm p { margin: 0 0 8px; font-size: 12px; }
+.actions[hidden] { display: none; }

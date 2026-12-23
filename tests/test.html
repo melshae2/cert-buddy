@@ -705,9 +705,12 @@
       if (mem.failSet) throw new Error('QUOTA_BYTES quota exceeded');
       for (const k in o) mem.bag[k] = JSON.stringify(o[k]);
     },
-    async remove(k) { delete mem.bag[k]; }
+    async remove(k) { for (const key of [].concat(k)) delete mem.bag[key]; },
+    async clear() { mem.bag = {}; }
   };
-  const resetMem = (db) => { mem.bag = db ? { [Store.KEY]: JSON.stringify(db) } : {}; mem.failSet = false; };
+  // Starts as a user who has agreed to saving.
+  const AGREED = { 'certbuddy.consent': JSON.stringify({ v: 1, agreed: true }) };
+  const resetMem = (db) => { mem.bag = { ...AGREED, ...(db ? { [Store.KEY]: JSON.stringify(db) } : {}) }; mem.failSet = false; };
   const q = (n) => `Invented question number ${n} about a fictional widget service`;
   {
     resetMem();
@@ -832,8 +835,6 @@
   // and export/import, some started together, run against the real store and
   // a model of what should be in it. Change SEEDS to explore further.
   // Left out on purpose, because they are known and not fixed:
-  //  - delete, miss the same question again, then Undo (gives two records);
-  //    'undo' is skipped when that question is already back on file.
   //  - two tabs or pages writing at once; this is one page only.
   {
     const SEEDS = 400;
@@ -892,18 +893,30 @@
           const id = nth(op.pick);
           const record = (await Store.getMisses()).find((m) => m.id === id);
           check(await Store.deleteMiss(id) === 1, 'delete must remove exactly one record');
-          trash.push({ record, v: live.get(id) });
+          const gone = live.get(id);
           live.delete(id);
+          // The answer-log entry goes with the last record for that question.
+          const logged = !!gone.q && !find(gone.q) && outcomes.delete(gone.q);
+          trash.push({ record, v: gone, logged });
         } else if (op.k === 'undo' && trash.length) {
-          const { record, v } = trash.pop();
-          if (v.q && find(v.q)) continue; // known duplicate, see above
+          const { record, v, logged } = trash.pop();
+          if (logged) outcomes.add(v.q);
+          const again = v.q ? [...live.entries()].find(([, x]) => x.q === v.q) : null;
           await Store.restoreMiss(record);
-          live.set(record.id, v);
-          same((await Store.getMisses()).find((m) => m.id === record.id), record, 'undo must restore the record exactly');
+          if (again) { // missed again since the delete: one record, nothing lost
+            const n = again[1];
+            n.attempts += v.attempts;
+            n.rights += v.rights;
+            n.notes = v.notes && n.notes && v.notes !== n.notes ? v.notes + ' \u00b7 ' + n.notes : n.notes || v.notes;
+          } else {
+            live.set(record.id, v);
+            same((await Store.getMisses()).find((m) => m.id === record.id), record, 'undo must restore the record exactly');
+          }
         } else if (op.k === 'roundtrip') {
           const before = await Store.getAll();
           const json = await Store.exportJson();
           await Store.clearAll();
+          if (Store.setConsent) await Store.setConsent(true); // delete everything also removes the agreement
           await Store.importJson(json);
           const after = await Store.getAll();
           same(byId(after.misses), byId(before.misses), 'export then import must keep every miss');
@@ -942,6 +955,134 @@
       report = ` \u2014 seed ${seed}: ${await failure(ops)}; shortest sequence: ${JSON.stringify(ops)}`;
     }
     assert(!report, `${SEEDS} seeded sequences: nothing lost or doubled, counts match, export/import and undo are exact${report}`);
+  }
+
+  // =====================================================================
+  group('nothing is saved before you agree (store.js?v=2101)');
+  // =====================================================================
+  {
+    const CK = 'certbuddy.consent';
+    const fp = Store.fingerprint(q(1));
+    const writes = () => [
+      () => Store.addMiss({ question: q(1) }),
+      () => Store.logOutcome({ fp, outcome: 'incorrect', seconds: 9 }),
+      () => Store.setSettings({ mode: 'deep' }),
+      () => Store.snapshotIfDue(),
+      () => Store.exportJson(),
+      () => Store.importJson(JSON.stringify({ misses: [{ id: 'i', ts: 1, question: q(2) }] }))
+    ];
+    const tryAll = async (list) => { for (const w of list) await w().catch(() => {}); };
+    const states = [['missing', undefined], ['"Not now"', { v: 1, agreed: false }], ['a string', 'true'],
+      ['the wrong version', { v: 2, agreed: true }], ['a non-boolean', { v: 1, agreed: 'yes' }], ['null', null]];
+    for (const [name, value] of states) {
+      mem.bag = value === undefined ? {} : { [CK]: JSON.stringify(value) };
+      const before = JSON.stringify(mem.bag);
+      await tryAll(writes());
+      assertEqual(JSON.stringify(mem.bag), before, `agreement ${name}: add, answer log, settings, daily copy, export and import store nothing`);
+    }
+
+    const realGet = window.chrome.storage.local.get;
+    resetMem();
+    window.chrome.storage.local.get = async (k) => { if (k === CK) throw new Error('unreadable'); return realGet(k); };
+    await tryAll(writes());
+    window.chrome.storage.local.get = realGet;
+    assert(!(Store.KEY in mem.bag), 'an unreadable agreement counts as not agreed');
+
+    // Someone who already uses the extension and has not been asked yet.
+    const old = { id: 'old', ts: 1000, question: q(1), reason: 'careless', confidence: 'unsure' };
+    const other = { id: 'keep', ts: 900, question: q(3), reason: 'careless' };
+    mem.bag = { [Store.KEY]: JSON.stringify({ version: 2, misses: [old, other], outcomes: [], backups: [] }) };
+    const stored = mem.bag[Store.KEY];
+    await tryAll([...writes(), () => Store.updateMiss('old', { notes: 'x' }), () => Store.markRight('old'),
+      () => Store.setNotesByFp(fp, 'x'), () => Store.setConfidence(fp, 'knew'), () => Store.setConfNum(fp, 3),
+      () => Store.setReasonIfEmpty(fp, 'misread'), () => Store.clearAutoReason(fp), () => Store.replaceAutoReason(fp, 'misread')]);
+    assertEqual(mem.bag[Store.KEY], stored, 'existing records are not touched before you agree, by any save');
+    let exported = null;
+    await Store.exportJson().then((j) => { exported = JSON.parse(j); }, () => {});
+    assertEqual(exported && exported.misses.length, 2, 'export still works before you agree');
+    await Store.deleteMiss('old').catch(() => {});
+    assertEqual(JSON.stringify(JSON.parse(mem.bag[Store.KEY]).misses), JSON.stringify([other]),
+      'delete still works before you agree, and leaves the other record exactly as it was');
+
+    // Withdrawn elsewhere while a save is already under way.
+    resetMem();
+    const waiting = Store.addMiss({ question: q(1) });
+    const second = Store.addMiss({ question: q(2) });
+    mem.bag[CK] = JSON.stringify({ v: 1, agreed: false });
+    await Promise.allSettled([waiting, second]);
+    assert(!(Store.KEY in mem.bag), 'withdrawing stops a save that is already waiting');
+  }
+
+  // =====================================================================
+  group('delete removes a record everywhere, and Undo puts back exactly that (store.js?v=2101)');
+  // =====================================================================
+  {
+    const fp = Store.fingerprint(q(1));
+    const rec = (id, n, extra) => ({ id, ts: 1000 + n, attempts: [1000 + n], question: q(1), fp, notes: 'note ' + id, ...extra });
+    const a = rec('a', 1, { reason: 'careless' });
+    const other = { id: 'o', ts: 900, question: q(2), fp: Store.fingerprint(q(2)) };
+    const log = (f, extra) => ({ id: 'log' + f, fp: f, outcome: 'incorrect', ts: 1, attempts: [1], seconds: 12, ...extra });
+    const seed = () => ({ version: 2, settings: { mode: 'deep' },
+      misses: [a, other], outcomes: [log(fp), log(other.fp)],
+      backups: [{ ts: 20, misses: [a, other], outcomes: [log(fp), log(other.fp)] }, { ts: 10, misses: [other, a], outcomes: [] }] });
+    const raw = () => JSON.parse(mem.bag[Store.KEY]);
+
+    resetMem(seed());
+    const before = mem.bag[Store.KEY];
+    await Store.deleteMiss('a');
+    const after = raw();
+    assertEqual(after.outcomes.map((o) => o.fp).join(), other.fp, 'its answer-log entry is removed, others stay');
+    assert(!mem.bag[Store.KEY].includes('note a') && !mem.bag[Store.KEY].includes(fp), 'nothing about it stays anywhere in storage, daily copies included');
+    assert(!(await Store.exportJson()).includes(q(1)), 'a later export does not carry it');
+    resetMem(seed());
+    await Store.deleteMiss('a');
+    await Store.restoreMiss(a);
+    assertEqual(mem.bag[Store.KEY], before, 'Undo restores the list, answer log and daily copies exactly');
+
+    // Another record with the same question.
+    const twin = rec('t', 2, { reason: 'misread', confidence: 'knew' });
+    resetMem({ version: 2, misses: [twin, a], outcomes: [log(fp)], backups: [{ ts: 20, misses: [twin, a], outcomes: [log(fp)] }] });
+    const both = mem.bag[Store.KEY];
+    await Store.deleteMiss('a');
+    assertEqual(JSON.stringify([raw().misses, raw().outcomes, raw().backups[0].misses]), JSON.stringify([[twin], [log(fp)], [twin]]),
+      'another record with the same question keeps all its data, and the shared answer-log entry');
+    await Store.restoreMiss(a);
+    assertEqual(mem.bag[Store.KEY], both, '...and Undo brings the deleted one back beside it, unmerged');
+
+    // Missed again between Delete and Undo.
+    resetMem(seed());
+    await Store.deleteMiss('a');
+    await Store.addMiss({ question: q(1), yourAnswer: 'new answer', notes: 'since' });
+    await Store.logOutcome({ fp, outcome: 'correct' });
+    const fresh = raw().misses.find((m) => m.fp === fp);
+    await Store.restoreMiss(a);
+    const merged = raw().misses.filter((m) => m.fp === fp);
+    assertEqual(merged.length, 1, 'delete, miss again, Undo leaves one record');
+    assertEqual(JSON.stringify([merged[0].id, merged[0].attempts.length, merged[0].yourAnswer, merged[0].reason, merged[0].notes]),
+      JSON.stringify([fresh.id, 2, 'new answer', 'careless', 'note a \u00b7 since']), '...that keeps what was saved since and brings back the rest');
+    assertEqual(JSON.stringify(raw().outcomes.filter((o) => o.fp === fp).map((o) => [o.outcome, o.seconds, o.attempts.length])),
+      JSON.stringify([['correct', 12, 2]]), '...with one answer-log entry, keeping the newer result and the old timing');
+    await Store.deleteMiss(fresh.id);
+    assert(!mem.bag[Store.KEY].includes(fp), 'deleting the joined record removes it from the daily copies too');
+
+    // Something else saved since is left alone.
+    resetMem(seed());
+    await Store.deleteMiss('a');
+    await Store.updateMiss('o', { notes: 'typed since' });
+    await Store.restoreMiss(a);
+    assertEqual(raw().misses.find((m) => m.id === 'o').notes, 'typed since', 'Undo does not overwrite another record changed since');
+  }
+
+  group('delete everything leaves nothing (store.js?v=2101)');
+  {
+    resetMem();
+    await Store.addMiss({ question: q(1) });
+    mem.bag['something.older'] = '1';
+    await Store.clearAll();
+    assertEqual(JSON.stringify(mem.bag), '{}', 'the whole storage is empty, the agreement included');
+    await Store.snapshotIfDue();
+    await Store.addMiss({ question: q(2) }).catch(() => {});
+    assertEqual(JSON.stringify(mem.bag), '{}', 'and nothing is written back until you agree again');
   }
 
   // ---- render ------------------------------------------------------------

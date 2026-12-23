@@ -32,6 +32,22 @@
 
   let activeTabId = null; // set by checkActiveTab(), used by the inject button
 
+  let consent = 'unasked';
+  let readingNotice = false; // "Read the notice" after "Not now"
+
+  $('consentTitle').textContent = Store.NOTICE.title;
+  $('consentBody').innerHTML = Store.NOTICE.body.map((p) => `<p>${p}</p>`).join('');
+
+  function renderConsent() {
+    const agreed = consent === 'agreed';
+    $('consent').hidden = !(consent === 'unasked' || (!agreed && readingNotice));
+    $('savingRow').hidden = !$('consent').hidden;
+    $('savingText').textContent = agreed ? 'Saving is on.' : 'Saving is off. Nothing new is saved.';
+    $('savingBtn').textContent = agreed ? 'Turn off saving' : 'Read the notice';
+    for (const b of document.querySelectorAll('.mode-toggle button')) b.disabled = !agreed;
+    if (!agreed) $('notUdemyBar').hidden = true;
+  }
+
   const fmtDate = (ts) => {
     const d = new Date(ts);
     const days = Math.floor((Date.now() - ts) / 86400000);
@@ -85,6 +101,8 @@
   }
 
   async function load() {
+    consent = await Store.getConsent();
+    renderConsent();
     const db = await Store.getAll();
     misses = db.misses;
     outcomes = db.outcomes || [];
@@ -94,8 +112,11 @@
 
     // First-run empty state: nothing to rank or search yet, so swap the
     // whole dashboard for a short "how to log your first miss" hero.
-    const empty = misses.length === 0;
-    $('hero').hidden = !empty;
+    // "Empty" means nothing saved at all, so the Data tab stays reachable
+    // while there is still an answer log or a daily copy to delete.
+    const empty = !misses.length && !outcomes.length &&
+      !db.backups.some((b) => (b.misses || []).length || (b.outcomes || []).length);
+    $('hero').hidden = !empty || consent !== 'agreed';
     $('stats').hidden = empty;
     $('tabsNav').hidden = empty;
     $('mainPanes').hidden = empty;
@@ -141,6 +162,16 @@
       $('toast').hidden = true;
       undoRecord = null;
     }, 8000);
+  }
+
+  /** A message in the same bar as Undo, without the button. */
+  function showMessage(text) {
+    clearTimeout(undoTimer);
+    undoRecord = null;
+    $('toastMsg').textContent = text;
+    $('toastUndo').hidden = true;
+    $('toast').hidden = false;
+    undoTimer = setTimeout(() => ($('toast').hidden = true), 8000);
   }
 
   const attemptsOf = (m) => m.attempts || [m.ts];
@@ -198,7 +229,9 @@
     $('statTopics').textContent = topics.size;
 
     const exams = [...new Set(misses.map((m) => m.exam).filter(Boolean))];
-    $('subline').textContent = misses.length
+    $('subline').textContent = !misses.length && consent !== 'agreed'
+      ? 'Nothing saved.'
+      : misses.length
       ? `${exams.join(', ') || 'Untagged exam'} · ${totalAttempts} total misses` +
         (repeats ? ` · ${repeats} repeat${repeats > 1 ? 's' : ''}` : '') +
         ` · last ${fmtDate(misses[0].ts)}`
@@ -897,16 +930,55 @@
       await load();
     });
 
-    card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
-      // The study page may have added to this record since the card was drawn,
-      // so keep what is stored now for Undo, not what the card shows.
-      const current = (await Store.getMisses()).find((x) => x.id === m.id) || m;
-      await Store.deleteMiss(m.id);
-      showUndoToast(current);
-      await load();
-    });
+    card.querySelector('[data-act="delete"]').addEventListener('click', () => askDelete(card, m));
 
     return card;
+  }
+
+  /** Says what a delete removes, in the card, before doing it. */
+  function askDelete(card, m) {
+    const canUndo = consent === 'agreed'; // Undo saves, so it needs your agreement
+    const shared = m.fp && misses.some((x) => x.id !== m.id && x.fp === m.fp);
+    const box = document.createElement('div');
+    box.className = 'confirm';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Delete this record?');
+    box.innerHTML = `
+      <p><b>Delete this record?</b> ${shared
+        ? 'It is also removed from the daily copies and future exports. Another record has the same question, so the answer-log entry they share stays.'
+        : 'Its answer-log entry is deleted too, and it is removed from the daily copies and future exports.'}
+      ${canUndo
+        ? 'You can undo for 8 seconds, while this window stays open.'
+        : 'This cannot be undone, because saving is off.'}</p>
+      <div class="consent-actions">
+        <button type="button" class="btn danger" data-act="delete-yes">Delete</button>
+        <button type="button" class="btn" data-act="keep">Keep</button>
+      </div>`;
+    const actions = card.querySelector('.actions');
+    actions.hidden = true;
+    card.appendChild(box);
+    box.querySelector('[data-act="keep"]').addEventListener('click', () => {
+      box.remove();
+      actions.hidden = false;
+      actions.querySelector('[data-act="delete"]').focus();
+    });
+    box.querySelector('[data-act="delete-yes"]').addEventListener('click', async () => {
+      const at = [...card.parentNode.children].indexOf(card);
+      await Store.deleteMiss(m.id);
+      if (canUndo) showUndoToast(m);
+      else showMessage('Miss deleted.');
+      await load();
+      if (canUndo) $('toastUndo').focus();
+      else focusCardAt(at);
+    });
+    box.querySelector('[data-act="keep"]').focus();
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
+  function focusCardAt(i) {
+    const cards = document.querySelectorAll('#recentList .card');
+    const target = cards[Math.min(i, cards.length - 1)];
+    (target ? target.querySelector('[data-act="delete"]') : $('savingRow').hidden ? $('expand') : $('savingText')).focus();
   }
 
   /** Inline edit form — replaces the card in place. */
@@ -1024,10 +1096,12 @@
 
   // ---- events ---------------------------------------------------------
   // A refused write (storage full or broken) used to do nothing visible.
-  window.addEventListener('unhandledrejection', () => {
+  window.addEventListener('unhandledrejection', (e) => {
     clearTimeout(undoTimer);
     undoRecord = null;
-    $('toastMsg').textContent = "Couldn't save that change. Try exporting your data.";
+    $('toastMsg').textContent = e.reason && e.reason.name === 'CertBuddyNotAgreed'
+      ? 'Saving is off, so that change was not saved.'
+      : "Couldn't save that change. Try exporting your data.";
     $('toastUndo').hidden = true;
     $('toast').hidden = false;
   });
@@ -1037,7 +1111,7 @@
   document.addEventListener(
     'click',
     (e) => {
-      if (e.detail > 1 && e.target.closest('[data-act="right"], [data-act="delete"]')) e.stopPropagation();
+      if (e.detail > 1 && e.target.closest('[data-act="right"], [data-act="delete"], [data-act="delete-yes"]')) e.stopPropagation();
     },
     true
   );
@@ -1091,6 +1165,10 @@
     $('toast').hidden = true;
     await Store.restoreMiss(record);
     await load();
+    // If the question had been saved again, the two are now one card under the newer id.
+    const id = (misses.find((m) => m.id === record.id) || misses.find((m) => m.fp === record.fp) || {}).id;
+    const card = [...document.querySelectorAll('#recentList .card')].find((c) => c.dataset.id === id);
+    (card ? card.querySelector('[data-act="delete"]') : $('search')).focus();
   });
 
   // The real file input is hidden, so let the keyboard reach it via its label.
@@ -1117,10 +1195,13 @@
   });
 
   $('clear').addEventListener('click', async () => {
-    if (!confirm('Delete every logged miss? This cannot be undone — export first.')) return;
+    if (!confirm('Delete everything? Every record, the answer log, daily copies, settings and your agreement are removed. This cannot be undone — export first.')) return;
     await Store.clearAll();
+    readingNotice = false;
     $('dataMsg').textContent = 'All data deleted.';
     await load();
+    showMessage('Everything deleted.');
+    $('consentTitle').focus();
   });
 
   // Pages other than Udemy don't get the content script anymore (narrower
@@ -1143,6 +1224,7 @@
     const bar = $('notUdemyBar');
     bar.hidden = true;
     $('notUdemyMsg').textContent = '';
+    if (consent !== 'agreed') return;
     // The mock harness's chrome object has no tabs.query — feature-detect so
     // the popup still loads clean under it, bar just never appears.
     if (!(globalThis.chrome && chrome.tabs && chrome.tabs.query)) return;
@@ -1185,6 +1267,24 @@
     }
   });
 
-  load();
-  checkActiveTab();
+  async function choose(yes) {
+    await Store.setConsent(yes);
+    readingNotice = false;
+    await load();
+    $('savingText').focus();
+    if (yes) checkActiveTab();
+  }
+  $('agree').addEventListener('click', () => choose(true));
+  $('notNow').addEventListener('click', () => choose(false));
+  $('savingBtn').addEventListener('click', () => {
+    if (consent === 'agreed') return choose(false);
+    readingNotice = true;
+    renderConsent();
+    $('consentTitle').focus();
+  });
+  Store.onConsentChange((state) => {
+    if (state !== consent) load();
+  });
+
+  load().then(checkActiveTab);
 })();
