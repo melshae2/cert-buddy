@@ -1186,10 +1186,12 @@
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const { added, skipped } = await Store.importJson(await file.text());
+      const { added, merged, skipped } = await Store.importJson(await file.text());
+
+      // Display the number of merged records.
       $('dataMsg').textContent = `Imported ${added} miss${added === 1 ? '' : 'es'}${
-        skipped ? `, skipped ${skipped} already present` : ''
-      }.`;
+        merged ? `, merged ${merged}` : ''
+      }${skipped ? `, skipped ${skipped}` : ''}.`;
       await load();
     } catch (err) {
       $('dataMsg').textContent = `Import failed: ${err.message}`;

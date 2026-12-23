@@ -757,6 +757,252 @@
     assertEqual(res.added, 1, 'importJson only adds entries that are records');
     assertEqual(JSON.stringify((await Store.getMisses()).map((m) => m.topics)), '[[]]', 'imported bad topics are cleaned');
   }
+    // Verify duplicate imports preserve history and notes.
+  group('import merges duplicate questions by fingerprint');
+  {
+    const local = {
+      id: 'local',
+      question: q(1),
+      ts: 1000,
+      attempts: [1000],
+      rights: [1200],
+      notes: 'Local note',
+      topics: ['ec2'],
+      triaged: true,
+      seconds: 15
+    };
+
+    const imported = {
+      id: 'imported',
+      question: q(1),
+      ts: 2000,
+      attempts: [1000, 2000],
+      rights: [1200, 2200],
+      notes: 'Imported note',
+      topics: ['s3'],
+      triaged: false,
+      seconds: 0
+    };
+
+    resetMem({ version: 2, misses: [local] });
+
+    const json = JSON.stringify({ misses: [imported] });
+    const result = await Store.importJson(json);
+    const misses = await Store.getMisses();
+    const miss = misses[0];
+
+    assertEqual(result.added, 0, 'duplicate is not added');
+    assertEqual(result.merged, 1, 'duplicate is merged');
+    assertEqual(misses.length, 1, 'only one record remains');
+    assertEqual(miss.id, 'local', 'local ID is preserved');
+    assertEqual(miss.ts, 2000, 'newest timestamp wins');
+
+    assertEqual(
+      JSON.stringify(miss.attempts),
+      '[1000,2000]',
+      'attempts are deduplicated'
+    );
+
+    assertEqual(
+      JSON.stringify(miss.rights),
+      '[1200,2200]',
+      'rights are deduplicated'
+    );
+
+    assertEqual(
+      miss.notes,
+      'Local note\n\nImported note',
+      'both notes are preserved'
+    );
+
+    assertEqual(
+      JSON.stringify(miss.topics),
+      '["ec2","s3"]',
+      'topics are combined'
+    );
+
+    assertEqual(miss.triaged, true, 'triaged remains true');
+    assertEqual(miss.seconds, 0, 'zero is a valid value');
+
+    // Repeated imports must not change stored data.
+    const before = JSON.stringify(misses);
+    const repeated = await Store.importJson(json);
+
+    assertEqual(repeated.merged, 0, 'repeated import merges nothing');
+    assertEqual(repeated.skipped, 1, 'identical import is skipped');
+
+    assertEqual(
+      JSON.stringify(await Store.getMisses()),
+      before,
+      'repeated import changes nothing'
+    );
+  }
+
+    // Verify duplicates within the same file and legacy records.
+  group('import merges duplicates inside one file');
+  {
+    resetMem();
+
+    const json = JSON.stringify({
+      misses: [
+        { id: 'first', question: q(2), ts: 1000 },
+        { id: 'second', question: q(2), ts: 2000 }
+      ]
+    });
+
+    const result = await Store.importJson(json);
+    const misses = await Store.getMisses();
+
+    assertEqual(result.added, 1, 'one record is added');
+    assertEqual(result.merged, 1, 'one duplicate is merged');
+    assertEqual(misses.length, 1, 'duplicates become one record');
+    assertEqual(misses[0].id, 'first', 'original ID is preserved');
+
+    assertEqual(
+      JSON.stringify(misses[0].attempts),
+      '[1000,2000]',
+      'legacy timestamps are preserved'
+    );
+
+    const before = JSON.stringify(misses);
+    await Store.importJson(json);
+
+    assertEqual(
+      JSON.stringify(await Store.getMisses()),
+      before,
+      'repeated batch import changes nothing'
+    );
+  }
+
+  // Verify local metadata wins when timestamps are equal.
+  group('import preserves local metadata on timestamp ties');
+  {
+    const local = {
+      id: 'local',
+      question: q(3),
+      ts: 1000,
+      yourAnswer: 'Local answer',
+      seconds: 0,
+      shaky: false
+    };
+
+    resetMem({ version: 2, misses: [local] });
+
+    await Store.importJson(JSON.stringify({
+      misses: [{
+        id: 'imported',
+        question: q(3),
+        ts: 1000,
+        yourAnswer: 'Imported answer',
+        seconds: 30,
+        shaky: true
+      }]
+    }));
+
+    const [miss] = await Store.getMisses();
+
+    assertEqual(miss.yourAnswer, 'Local answer', 'local answer wins on tie');
+    assertEqual(miss.seconds, 0, 'local zero is preserved');
+    assertEqual(miss.shaky, false, 'local false is preserved');
+  }
+
+  // Verify short questions are matched by ID only.
+  group('import matches records without fingerprints by ID');
+  {
+    resetMem({
+      version: 2,
+      misses: [
+        { id: 'short-a', question: 'Short', ts: 1000 }
+      ]
+    });
+
+    const result = await Store.importJson(JSON.stringify({
+      misses: [
+        { id: 'short-a', question: 'Short', ts: 2000 },
+        { id: 'short-b', question: 'Short', ts: 3000 }
+      ]
+    }));
+
+    const misses = await Store.getMisses();
+    const existing = misses.find((m) => m.id === 'short-a');
+
+    assertEqual(result.merged, 1, 'matching ID is merged');
+    assertEqual(result.added, 1, 'different ID is added');
+    assertEqual(misses.length, 2, 'short questions remain separate');
+
+    assertEqual(
+      JSON.stringify(existing.attempts),
+      '[1000,2000]',
+      'same ID preserves both attempts'
+    );
+  }
+
+    // Verify related fields are merged together.
+  group('import keeps related answer and confidence fields together');
+  {
+    resetMem({
+      version: 2,
+      misses: [{
+        id: 'local',
+        question: q(4),
+        ts: 1000,
+        yourAnswer: 'Red',
+        yourAnswers: ['Red'],
+        correctAnswer: 'Red | Blue',
+        correctAnswers: ['Red', 'Blue'],
+        selectCount: 2,
+        confidence: 'knew',
+        confAt: 'pre'
+      }]
+    });
+
+    await Store.importJson(JSON.stringify({
+      misses: [{
+        id: 'imported',
+        question: q(4),
+        ts: 2000,
+        yourAnswer: 'Green',
+        yourAnswers: [],
+        correctAnswer: 'Green | Blue | Yellow',
+        correctAnswers: ['Green', 'Blue', 'Yellow'],
+        selectCount: 3,
+        confidence: 'guessed',
+        confAt: null
+      }]
+    }));
+
+    const [miss] = await Store.getMisses();
+
+    assertEqual(miss.yourAnswer, 'Green', 'newer answer wins');
+
+    assertEqual(
+      JSON.stringify(miss.yourAnswers),
+      '[]',
+      'older answer array is not mixed in'
+    );
+
+    assertEqual(
+      miss.correctAnswer,
+      'Green | Blue | Yellow',
+      'newer correct answer wins'
+    );
+
+    assertEqual(
+      JSON.stringify(miss.correctAnswers),
+      '["Green","Blue","Yellow"]',
+      'correct answer array stays together'
+    );
+
+    assertEqual(miss.selectCount, 3, 'select count stays with correct answers');
+    assertEqual(miss.confidence, 'guessed', 'newer confidence wins');
+    assertEqual(miss.confAt, null, 'older confidence timing is not mixed in');
+
+    assertEqual(
+      JSON.stringify(miss.partial),
+      '{"got":0,"of":3}',
+      'partial credit is recalculated'
+    );
+  }
 
   group('a nearly full store still saves new misses (store.js?v=2101)');
   {
