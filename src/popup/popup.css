@@ -211,12 +211,11 @@ h1.wordmark .cursor {
   margin: 0 14px 14px; padding: 12px 13px; border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent) 7%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
-  border-left: 3px solid var(--accent);
 }
 .focus-card[hidden] { display: none; }
 .focus-section { margin: 0; padding: 0; border: 0; }
 .focus-section + .focus-section { margin-top: 12px; }
-.focus-section .minihead { margin: 0; }
+.focus-section .minihead { margin: 0; padding-left: 0; border-left: 0; }
 
 /* One-line warning when a discriminator has piled up recent misses. */
 .focus-callout {
@@ -229,22 +228,28 @@ h1.wordmark .cursor {
   margin: 0 14px 14px; padding: 12px 13px; border-radius: var(--radius);
   background: color-mix(in srgb, var(--danger) 6%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--danger) 22%, var(--line));
-  border-left: 3px solid var(--danger);
 }
 .debrief-card[hidden] { display: none; }
 .debrief-head {
   font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
-  color: var(--muted); margin-bottom: 10px; font-weight: 700;
+  color: var(--muted); margin-bottom: 4px; font-weight: 700;
 }
 .debrief-cluster { margin: 0; padding: 0; border: 0; }
-.debrief-cluster + .debrief-cluster { margin-top: 10px; }
-.debrief-summary { margin: 0; border-left-color: var(--danger); }
+.debrief-cluster + .debrief-cluster { border-top: 1px solid var(--line); }
+.debrief-summary { display: flex; align-items: center; gap: 8px; padding: 9px 0; }
+.debrief-summary .name { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.debrief-summary .count { flex-shrink: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.debrief-summary::after {
+  content: "+"; width: 1ch; flex-shrink: 0; text-align: center;
+  font-family: var(--mono); font-weight: 700; color: var(--muted);
+}
+details[open] > .debrief-summary::after { content: "\2212"; }
 .debrief-row { padding: 8px 0 8px 12px; border-left: 2px solid var(--line); margin: 8px 0 0; }
 .debrief-q { font-size: 13px; line-height: 1.5; }
 .dot-untriaged { color: var(--danger); font-weight: 700; margin-right: 2px; }
 .debrief-note { font-size: 12.5px; line-height: 1.5; color: var(--muted); font-style: italic; margin: 3px 0 0 14px; }
 .debrief-actions { display: flex; gap: 12px; margin-top: 4px; }
-.cluster-review { display: block; margin-top: 8px; font-weight: 700; }
+.cluster-review { display: block; margin: 8px 0 12px; font-weight: 700; }
 
 /* --- collapsible sections (details/summary) --- */
 details > summary + * { margin-top: 8px; }

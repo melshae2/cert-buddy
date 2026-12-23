@@ -232,9 +232,9 @@
     $('subline').textContent = !misses.length && consent !== 'agreed'
       ? 'Nothing saved.'
       : misses.length
-      ? `${exams.join(', ') || 'Untagged exam'} · ${totalAttempts} total misses` +
+      ? `${exams.join(', ') || 'Untagged exam'} · ${totalAttempts} miss${totalAttempts === 1 ? '' : 'es'}` +
         (repeats ? ` · ${repeats} repeat${repeats > 1 ? 's' : ''}` : '') +
-        ` · last ${fmtDate(misses[0].ts)}`
+        ` · latest ${fmtDate(misses[0].ts)}`
       : 'No misses logged yet — hit Alt+M on a practice question.';
 
     renderExportNudge(totalAttempts);
@@ -659,7 +659,7 @@
     const kTopics = clusterTopics.length + (untopicked.length ? 1 : 0);
     const n = newest.misses.length;
 
-    const header = `LAST SESSION · ${fmtDate(newest.end)} · ${n} miss${n === 1 ? '' : 'es'} → ${kTopics} topic${
+    const header = `Last session · ${fmtDate(newest.end)} · ${n} miss${n === 1 ? '' : 'es'} in ${kTopics} topic${
       kTopics === 1 ? '' : 's'
     }`;
 
@@ -675,7 +675,13 @@
   function renderDebriefCluster(topic, clusterMisses) {
     const catId = topic ? Tax.get(topic)?.category || 'concept' : 'concept';
     const label = topic ? Tax.label(topic) : 'Untagged';
-    const untriagedCount = clusterMisses.filter((m) => !m.triaged).length;
+    const total = clusterMisses.length;
+    const toReview = clusterMisses.filter((m) => !m.triaged).length;
+    const status = !toReview
+      ? `${total} reviewed`
+      : toReview === total
+        ? `${total} to review`
+        : `${toReview} of ${total} to review`;
 
     const rows = clusterMisses
       .map(
@@ -699,12 +705,10 @@
 
     return `
       <details class="debrief-cluster">
-        <summary class="minihead debrief-summary">
-          <span class="label"><span class="dot" style="background:var(--cat-${catId})"></span>${esc(
-      label
-    )}<span class="count"> · ${clusterMisses.length}${
-      untriagedCount ? ` · ${untriagedCount} untriaged` : ''
-    }</span></span>
+        <summary class="debrief-summary">
+          <span class="dot" style="background:var(--cat-${catId})"></span>
+          <span class="name">${esc(label)}</span>
+          <span class="count">${status}</span>
         </summary>
         ${rows}
         <button class="link cluster-review" data-act="cluster-review">mark cluster reviewed</button>
