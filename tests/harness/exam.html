@@ -19,7 +19,9 @@
 <div class="controls">
   <strong>Harness controls:</strong>
   <button id="btnShowResult">Show result</button>
+  <button id="btnAssertions">Run adapter assertions</button>
 </div>
+<pre id="assertionResults" role="status"></pre>
 <!-- Both wrapped in one shared parent (#questionBlock) so adapters.js's stemAbove() walk stops at the first level with siblings (question-content) and never climbs to the page h1/controls. -->
 <div id="questionBlock">
   <div data-purpose="question-content">
@@ -76,8 +78,14 @@
 </script>
 <script src="../../src/content/outcomes.js?v=2101"></script>
 <script src="../../src/content/tagger.js?v=2101"></script>
+<script src="udemy-assertions.js"></script>
 <script>
 (function () {
+  wireUdemyAssertions(
+    'A team needs the solution with the LEAST operational overhead to run a containerized batch workload that scales to zero when idle. Which service should they choose?',
+    () => ({ yours: ['Amazon ECS on EC2 launch type'], correct: ['AWS Fargate'] })
+  );
+
   // A genuine childList mutation (fresh node ADDED), matching Udemy's real behavior and the addedNodes MutationObserver path.
   document.getElementById('btnShowResult').addEventListener('click', () => {
     const old = document.getElementById('resultBanner');
