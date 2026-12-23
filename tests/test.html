@@ -952,6 +952,7 @@
         correctAnswers: ['Red', 'Blue'],
         selectCount: 2,
         confidence: 'knew',
+        confNum: 9,
         confAt: 'pre'
       }]
     });
@@ -996,6 +997,7 @@
     assertEqual(miss.selectCount, 3, 'select count stays with correct answers');
     assertEqual(miss.confidence, 'guessed', 'newer confidence wins');
     assertEqual(miss.confAt, null, 'older confidence timing is not mixed in');
+    assertEqual(miss.confNum, null, 'older confidence rating is not mixed in');
 
     assertEqual(
       JSON.stringify(miss.partial),

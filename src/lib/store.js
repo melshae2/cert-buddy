@@ -362,7 +362,7 @@
     const groups = [
       ['yourAnswer', 'yourAnswers'],
       ['correctAnswer', 'correctAnswers', 'selectCount'],
-      ['confidence', 'confAt']
+      ['confidence', 'confNum', 'confAt']
     ];
 
     for (const keys of groups) {
