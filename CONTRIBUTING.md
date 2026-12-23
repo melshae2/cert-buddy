@@ -51,6 +51,7 @@ change on the real site.
 | `src/content/adapters.js` | Reads the question and answers from each site |
 | `src/content/outcomes.js` | Notices correct/incorrect results, capture modes, prompts |
 | `src/content/tagger.js` | Launcher badge and the Alt+M capture panel |
+| `src/background.js` | Makes tabs and the popup save one at a time |
 | `src/lib/store.js` | Storage, fingerprints, sessions, rankings, backups |
 | `src/lib/taxonomy.js` | Topics, aliases, auto-tagger, reasons |
 | `src/lib/theme.js` | Shared colors for the in-page UI |

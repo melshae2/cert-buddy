@@ -135,9 +135,6 @@ record, and your data.
   next planned feature.
 - **It depends on each site's page structure.** A site redesign can break
   capture until the extractor in `src/content/adapters.js` is updated.
-- **Two tabs saving at the same moment keep only one of the two changes.**
-  Saves within one page are safe; saves from separate tabs aren't coordinated
-  yet.
 - Tested in Chrome. Other Chromium browsers (Edge, Brave) should work but
   haven't been tested.
 
@@ -173,6 +170,7 @@ against mock Tutorials Dojo and Udemy pages (see `tests/harness/README.md`).
 | Path | Job |
 | --- | --- |
 | `manifest.json` | Manifest V3; runs on Udemy and Tutorials Dojo |
+| `src/background.js` | Service worker that makes tabs save one at a time |
 | `src/lib/store.js` | Storage, fingerprinting, sessions, rankings, backups |
 | `src/lib/taxonomy.js` | Topics and aliases, auto-tagger, reasons, discriminators |
 | `src/lib/theme.js` | Shared design tokens for the in-page UI |

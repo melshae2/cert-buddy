@@ -1333,6 +1333,75 @@
     assertEqual(JSON.stringify(mem.bag), '{}', 'and nothing is written back until you agree again');
   }
 
+  group('saves from two tabs at once both land (store.js?v=2101 + background.js)');
+  {
+    // Two copies of store.js stand in for two pages: separate script runs, so
+    // nothing in memory is shared. Ports deliver later, like the real ones.
+    const load = (src) => new Promise((done) => {
+      const el = document.createElement('script');
+      el.src = src;
+      el.onload = el.onerror = done;
+      document.head.appendChild(el);
+    });
+    const workers = [];
+    const rt = window.chrome.runtime || (window.chrome.runtime = {});
+    rt.onConnect = { addListener: (f) => workers.push(f) };
+    rt.connect = ({ name } = {}) => {
+      let open = true;
+      const end = () => {
+        const on = { message: [], disconnect: [] };
+        return { on, name, onMessage: { addListener: (f) => on.message.push(f) },
+          onDisconnect: { addListener: (f) => on.disconnect.push(f) } };
+      };
+      const page = end(), worker = end();
+      for (const [from, to] of [[page, worker], [worker, page]]) {
+        from.postMessage = (m) => {
+          if (!open) throw new Error('port closed');
+          queueMicrotask(() => to.on.message.forEach((f) => f(m)));
+        };
+        from.disconnect = () => {
+          if (!open) return;
+          open = false;
+          queueMicrotask(() => to.on.disconnect.forEach((f) => f()));
+        };
+      }
+      workers.forEach((f) => f(worker));
+      return page;
+    };
+    await load('../src/background.js');
+    await load('../src/lib/store.js?tab=a');
+    const a = window.CertBuddyStore;
+    await load('../src/lib/store.js?tab=b');
+    const b = window.CertBuddyStore;
+
+    resetMem();
+    await Promise.all([a.addMiss({ question: q(1) }), b.addMiss({ question: q(2) })]);
+    assertEqual((await a.getMisses()).length, 2, 'two tabs adding a miss at once keep both');
+    await Promise.all([a.addMiss({ question: q(3) }), b.setSettings({ mode: 'deep' })]);
+    assertEqual(JSON.stringify([(await a.getMisses()).length, await a.getMode()]), '[3,"deep"]',
+      'a miss in one tab and a setting in another both stick');
+
+    // A tab closed while holding, or waiting for, the turn must not stall others.
+    const holder = rt.connect({ name: 'certbuddy.lock' });
+    const gone = rt.connect({ name: 'certbuddy.lock' });
+    const save = a.addMiss({ question: q(4) });
+    gone.disconnect();
+    holder.disconnect();
+    const late = (p) => Promise.race([p.then(() => 'saved'), new Promise((r) => setTimeout(r, 2000, 'stuck'))]);
+    assertEqual(await late(save), 'saved', 'closing a tab releases its turn');
+
+    // No worker to answer: still save.
+    workers.length = 0;
+    rt.connect = () => {
+      const fns = [];
+      queueMicrotask(() => fns.forEach((f) => f()));
+      return { onMessage: { addListener() {} }, onDisconnect: { addListener: (f) => fns.push(f) }, disconnect() {} };
+    };
+    assertEqual(await late(a.addMiss({ question: q(5) })), 'saved', 'a save still happens if the worker is unreachable');
+    delete rt.connect;
+    delete rt.onConnect;
+  }
+
   // ---- render ------------------------------------------------------------
   const out = document.getElementById('out');
   let html = '';

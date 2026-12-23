@@ -1469,8 +1469,26 @@
   };
 
   // Every write above reads the whole blob, changes it and writes it back, so
-  // two running at once would drop one change. Run them one at a time. This
-  // covers one page or popup only, not two tabs writing at the same moment.
+  // two running at once would drop one change. Run them one at a time: the
+  // queue orders this page's saves, and a turn from background.js orders them
+  // against other tabs and the popup.
+  /** Waits for this page's turn; resolves to a function that ends it. */
+  function takeTurn() {
+    const unordered = () => {}; // no worker to ask: saving beats not saving
+    return new Promise((resolve) => {
+      try {
+        const port = chrome.runtime.connect({ name: 'certbuddy.lock' });
+        port.onMessage.addListener(() => resolve(() => port.disconnect()));
+        port.onDisconnect.addListener(() => {
+          void chrome.runtime.lastError;
+          resolve(unordered);
+        });
+      } catch (e) {
+        resolve(unordered);
+      }
+    });
+  }
+
   let queue = Promise.resolve();
   for (const name of [
     'addMiss', 'updateMiss', 'markRight', 'deleteMiss', 'restoreMiss', 'logOutcome',
@@ -1479,7 +1497,14 @@
   ]) {
     const fn = Store[name];
     Store[name] = (...args) => {
-      const run = queue.then(() => fn(...args));
+      const run = queue.then(async () => {
+        const done = await takeTurn();
+        try {
+          return await fn(...args);
+        } finally {
+          done();
+        }
+      });
       queue = run.catch(() => {}); // a failed save must not block the next one
       return run;
     };
