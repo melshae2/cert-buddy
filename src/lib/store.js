@@ -344,6 +344,80 @@
     return merged;
   }
 
+  // Merge imported duplicates, preferring the newest record.
+  function mergeImportedMiss(local, imported) {
+    const newer = (imported.ts ?? 0) > (local.ts ?? 0) ? imported : local;
+    const older = newer === local ? imported : local;
+    const merged = { ...local, ...imported };
+
+    // Preserve non-empty values, including false and zero.
+    for (const key of Object.keys(merged)) {
+      merged[key] =
+        blank(newer[key]) && !blank(older[key])
+          ? older[key]
+          : newer[key];
+    }
+
+    // Keep related fields together.
+    const groups = [
+      ['yourAnswer', 'yourAnswers'],
+      ['correctAnswer', 'correctAnswers', 'selectCount'],
+      ['confidence', 'confAt']
+    ];
+
+    for (const keys of groups) {
+      const dataKeys = keys.filter((key) => key !== 'selectCount');
+      const hasNewerData = dataKeys.some((key) => !blank(newer[key]));
+      const hasOlderData = dataKeys.some((key) => !blank(older[key]));
+      const source = !hasNewerData && hasOlderData ? older : newer;
+
+      for (const key of keys) {
+        merged[key] = source[key];
+      }
+    }
+
+    // Merge and deduplicate timestamps.
+    for (const key of ['attempts', 'rights']) {
+      merged[key] = [...new Set([
+        ...list(local[key]),
+        ...list(imported[key])
+      ])].sort((a, b) => a - b);
+    }
+
+    // Preserve unique topics.
+    merged.topics = [...new Set([
+      ...list(local.topics),
+      ...list(imported.topics)
+    ])];
+
+    // Preserve notes without duplicating content.
+    merged.notes = typeof local.notes === 'string' ? local.notes : '';
+
+    if (
+      typeof imported.notes === 'string' &&
+      imported.notes &&
+      !merged.notes.includes(imported.notes)
+    ) {
+      merged.notes = [merged.notes, imported.notes]
+        .filter(Boolean)
+        .join('\n\n');
+    }
+
+    // Preserve identity and classification.
+    merged.id = local.id;
+    merged.ts = Math.max(local.ts || 0, imported.ts || 0);
+    merged.triaged = !!(local.triaged || imported.triaged);
+
+    // Recalculate partial credit.
+    merged.partial = computePartial(
+      merged.yourAnswers,
+      merged.correctAnswers,
+      merged.selectCount
+    );
+
+    return merged;
+  }
+
   async function read() {
     const bag = await chrome.storage.local.get(KEY);
     const db = bag[KEY];
@@ -1306,30 +1380,70 @@
     },
 
     /**
-     * Merge an exported blob back in. Misses with an id already present are
-     * skipped, so re-importing the same file is a no-op. Outcomes merge the
-     * same way but keyed by fp (they have no stable id-before-import
-     * concept the way misses do) — exports from before outcomes existed
-     * just have no `outcomes` array, which is tolerated.
+     * Merge imported misses by ID or fingerprint.
+     * Preserve history and notes without duplicating records.
+     * Older exports without outcomes are still supported.
      */
     async importJson(text) {
       const incoming = JSON.parse(text);
+
       if (!incoming || !Array.isArray(incoming.misses)) {
         throw new Error('Not a Cert Buddy export (no "misses" array).');
       }
+
       const db = await read();
-      const seen = new Set(db.misses.map((m) => m.id));
       let added = 0;
+      let merged = 0;
+
       for (const m of incoming.misses) {
-        if (!isRecord(m) || seen.has(m.id)) continue;
-        db.misses.push({ ...m, id: m.id || newId() });
-        added++;
+        if (!isRecord(m) || Array.isArray(m)) continue;
+
+        // Normalize older records before matching.
+        const record = normalizeMiss(m);
+
+        // Match by ID first, then by fingerprint.
+        let index = record.id
+          ? db.misses.findIndex((x) => x.id === record.id)
+          : -1;
+
+        if (index === -1 && record.fp) {
+          index = db.misses.findIndex((x) => x.fp === record.fp);
+        }
+
+        if (index !== -1) {
+          const existing = db.misses[index];
+
+          // Preserve identical records without rewriting their history.
+          if (JSON.stringify(existing) === JSON.stringify(record)) {
+            continue;
+          }
+
+          const combined = mergeImportedMiss(existing, record);
+
+          // Skip imports that do not change the record.
+          if (JSON.stringify(existing) === JSON.stringify(combined)) {
+            continue;
+          }
+
+          db.misses[index] = combined;
+          merged++;
+        } else {
+          // Preserve the history of newly imported records.
+          db.misses.push({
+            ...record,
+            id: record.id || newId()
+          });
+
+          added++;
+        }
       }
+
       db.misses.sort((a, b) => (b.ts || 0) - (a.ts || 0));
 
       const incomingOutcomes = Array.isArray(incoming.outcomes) ? incoming.outcomes : [];
       const seenFp = new Set(db.outcomes.map((o) => o.fp));
       let outcomesAdded = 0;
+
       for (const o of incomingOutcomes) {
         if (!o || !o.fp || seenFp.has(o.fp)) continue;
         db.outcomes.push({ ...o, id: o.id || newId() });
@@ -1338,14 +1452,15 @@
       }
 
       await write(db);
+
       return {
         added,
-        skipped: incoming.misses.length - added,
+        merged,
+        skipped: incoming.misses.length - added - merged,
         outcomesAdded,
         outcomesSkipped: incomingOutcomes.length - outcomesAdded
       };
     },
-
     /** Everything the extension has stored, the agreement included. */
     async clearAll() {
       await chrome.storage.local.clear();
