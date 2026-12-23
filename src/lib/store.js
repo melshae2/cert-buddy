@@ -1255,6 +1255,15 @@
       return db.settings;
     },
 
+    async setBadgeHidden(host, hidden) {
+      const db = await read();
+      const hosts = new Set(db.settings.hiddenHosts || []);
+      if (hidden) hosts.add(host);
+      else hosts.delete(host);
+      db.settings.hiddenHosts = [...hosts];
+      await write(db);
+    },
+
     /**
      * Capture mode, v0.21.0 — 'quick' (default) or 'deep'. Thin
      * normalize-on-the-way-out wrapper over settings.mode, same shape as
@@ -1475,7 +1484,7 @@
   for (const name of [
     'addMiss', 'updateMiss', 'markRight', 'deleteMiss', 'restoreMiss', 'logOutcome',
     'setNotesByFp', 'setConfidence', 'setConfNum', 'setReasonIfEmpty', 'clearAutoReason',
-    'replaceAutoReason', 'snapshotIfDue', 'setSettings', 'exportJson', 'importJson', 'clearAll'
+    'replaceAutoReason', 'snapshotIfDue', 'setSettings', 'setBadgeHidden', 'exportJson', 'importJson', 'clearAll'
   ]) {
     const fn = Store[name];
     Store[name] = (...args) => {

@@ -112,17 +112,18 @@
 
     // First-run empty state: nothing to rank or search yet, so swap the
     // whole dashboard for a short "how to log your first miss" hero.
-    // "Empty" means nothing saved at all, so the Data tab stays reachable
-    // while there is still an answer log or a daily copy to delete.
+    // Keep the Data tab available for saved records, backups, or hidden badges.
     const empty = !misses.length && !outcomes.length &&
       !db.backups.some((b) => (b.misses || []).length || (b.outcomes || []).length);
+    const hiddenHosts = db.settings.hiddenHosts || [];
     $('hero').hidden = !empty || consent !== 'agreed';
     $('stats').hidden = empty;
-    $('tabsNav').hidden = empty;
-    $('mainPanes').hidden = empty;
+    $('tabsNav').hidden = empty && hiddenHosts.length === 0;
+    $('mainPanes').hidden = $('tabsNav').hidden;
     if (empty) {
       $('focusCard').hidden = true;
       $('debriefCard').hidden = true;
+      if (hiddenHosts.length) switchTab('data');
     }
 
     renderStats();
@@ -133,10 +134,34 @@
     renderDiscList();
     renderRecent();
     renderInsights();
+    renderHiddenBadges(hiddenHosts);
 
     // Corruption insurance doesn't affect what's on screen, so it can run
     // after the render without the UI waiting on it.
     await Store.snapshotIfDue();
+  }
+
+  function renderHiddenBadges(hosts) {
+    $('hiddenBadges').hidden = hosts.length === 0;
+    $('hiddenBadgeHosts').replaceChildren(...hosts.map((host) => {
+      const row = document.createElement('li');
+      const show = document.createElement('button');
+      show.className = 'btn';
+      show.type = 'button';
+      show.textContent = 'Show badge';
+      show.setAttribute('aria-label', `Show badge on ${host}`);
+      show.addEventListener('click', async () => {
+        show.disabled = true;
+        try {
+          await Store.setBadgeHidden(host, false);
+          await load();
+        } finally {
+          show.disabled = false;
+        }
+      });
+      row.append(host, ' ', show);
+      return row;
+    }));
   }
 
   /** Shared by the manual Export button and the auto-backup below. */
