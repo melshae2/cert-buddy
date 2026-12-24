@@ -1,0 +1,38 @@
+name: Browser tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run the test page in headless Chrome
+        shell: bash
+        run: |
+          chromedriver --port=9515 &
+          driver_pid=$!
+          trap 'kill "$driver_pid"' EXIT
+          endpoint=http://127.0.0.1:9515
+          curl --silent --show-error --fail --retry 5 --retry-connrefused "$endpoint/status" > /dev/null
+
+          post() {
+            curl --silent --show-error --fail -H 'Content-Type: application/json' -d "$2" "$1"
+          }
+
+          session=$(post "$endpoint/session" '{"capabilities":{"alwaysMatch":{"browserName":"chrome","goog:chromeOptions":{"args":["--headless"]}}}}' | jq -er '.value.sessionId')
+          session_url="$endpoint/session/$session"
+          test_url=$(python3 -c 'from pathlib import Path; print(Path("tests/test.html").resolve().as_uri())')
+          post "$session_url/url" "$(jq -nc --arg url "$test_url" '{url: $url}')" > /dev/null
+          summary=$(post "$session_url/execute/async" '{"script":"const done = arguments[0]; const timer = setInterval(() => { if (window.__testSummary) { clearInterval(timer); done(window.__testSummary); } }, 50);","args":[]}' | jq -e '.value')
+          printf '%s\n' "$summary"
+          jq -e '.total > 0 and .fail == 0' <<< "$summary" > /dev/null
