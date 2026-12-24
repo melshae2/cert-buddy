@@ -184,6 +184,26 @@
     assertEqual(opened, 2, 'Enter and Space each open the file chooser');
   });
 
+  test('import reports the misses and results it added', async () => {
+    const saved = miss('already-saved');
+    await popup([saved], 'data');
+    const input = d.getElementById('importFile');
+    const imported = {
+      misses: [saved, miss('new-miss')],
+      outcomes: [
+        { fp: 'practice-a', ts: Date.now(), exam: 'INV-C01', correct: true },
+        { fp: 'practice-b', ts: Date.now(), exam: 'INV-C01', correct: false }
+      ]
+    };
+    const transfer = new w.DataTransfer();
+    transfer.items.add(new w.File([JSON.stringify(imported)], 'practice.json', { type: 'application/json' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new w.Event('change'));
+    await until('the import status', () => d.getElementById('dataMsg').textContent);
+    assertEqual(d.getElementById('dataMsg').textContent,
+      'Imported 1 miss and 2 results, skipped 1.', 'the status names both imported counts');
+  });
+
   test('d68922d: fields are named and focus is kept', async () => {
     await popup([miss('a')]);
     assertEqual(unnamed(d), [], 'every popup field has an accessible name');
