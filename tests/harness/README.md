@@ -236,30 +236,10 @@ mode doing exactly what it's designed to do, not a broken fixture.
   content script" case "only if absent" was presumably meant for) still
   wins over the mock. See the file's own header comment for the full
   explanation.
-- **`udemyAdapter` has no localhost override.** `adapters.js`'s
-  `tutorialsDojoAdapter.match()` honors `globalThis.__certBuddyForceTutorialsDojo`
-  specifically so a local harness can exercise it without a real
-  `*.tutorialsdojo.com` origin — but `udemyAdapter.match()` has NO equivalent
-  flag, only `/(^|\.)udemy\.com$/i.test(loc.hostname)`. Left alone, on
-  `http://localhost` the central `Adapters.extract()` dispatcher silently
-  falls through to `genericAdapter` for `exam.html`/`practice-live.html` —
-  confirmed live: `adapter: "generic"`, `yourAnswer: ""`, and `question`
-  came back as the ENTIRE merged block text (badge words included) instead
-  of just the stem, because genericAdapter has no `[data-purpose]`
-  awareness at all. Since editing `adapters.js` is out of scope for this
-  harness, both Udemy fixtures now include a small inline `<script>` between
-  the `adapters.js` and `outcomes.js` `<script>` tags that monkey-patches the
-  udemy entry's own `match()` via `CertBuddyAdapters.adapters` (public API,
-  "exposed so you can test one from the console" per `adapters.js`'s own
-  comment) to always return `true` — the same effect
-  `__certBuddyForceTutorialsDojo` has for the TD adapter, applied from
-  outside since no such flag exists for Udemy. This is the one place either
-  fixture's `<script>` tags don't match the given loading-order list
-  literally; it's additive (an extra tag between two spec'd ones), not a
-  change to any of the seven listed files, and is fully commented in both
-  `exam.html` and `practice-live.html` at the insertion point. Verified
-  after the patch: `adapter: "udemy"`, correct stem-only `question`, correct
-  `yourAnswer`/`yourAnswers`.
+- **Udemy fixtures opt in on localhost.** `exam.html` and `practice-live.html`
+  set `window.__certBuddyForceUdemy = true` before loading `adapters.js`.
+  Serve the fixtures on a loopback address so the Udemy adapter can read the
+  synthetic questions through its regular dispatcher.
 - **`practice-live.html`/`td.html`'s "Switch to deep mode" buttons and
   `#modeStatus` readouts** aren't in the spec's file-by-file description —
   added after discovering the quick/deep capture-mode gate (see above,

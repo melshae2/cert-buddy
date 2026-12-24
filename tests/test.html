@@ -487,6 +487,22 @@
   }
 
   // =====================================================================
+  group('Udemy adapter harness (adapters.js)');
+  {
+    const udemy = Adapters.adapters.find((adapter) => adapter.name === 'udemy');
+    const local = { hostname: 'localhost' };
+    const unrelated = { hostname: 'example.test' };
+    assert(udemy.match({ hostname: 'www.udemy.com' }), 'Udemy matches its public hostname');
+    assert(!udemy.match(local), 'Udemy does not match localhost without the fixture flag');
+    try {
+      globalThis.__certBuddyForceUdemy = true;
+      assert(udemy.match(local), 'the fixture flag activates the Udemy adapter on localhost');
+      assert(!udemy.match(unrelated), 'the fixture flag does not activate the adapter on other sites');
+    } finally {
+      delete globalThis.__certBuddyForceUdemy;
+    }
+  }
+
   group('detectExam (adapters.js)');
   // =====================================================================
   {

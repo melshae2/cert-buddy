@@ -63,19 +63,10 @@
 <script src="../../src/lib/store.js?v=2101"></script>
 <script src="../../src/lib/taxonomy.js?v=2101"></script>
 <script src="../../src/lib/theme.js?v=2101"></script>
-<script src="../../src/content/adapters.js?v=2101"></script>
 <script>
-  // Same udemyAdapter localhost-hostname workaround as exam.html — see that
-  // file's own comment for the full explanation. adapters.js has no
-  // location-independent override for the Udemy adapter (unlike
-  // tutorialsDojoAdapter's globalThis.__certBuddyForceTutorialsDojo), so
-  // without this, Adapters.extract() would silently fall through to
-  // genericAdapter on http://localhost instead of exercising udemyAdapter.
-  (function () {
-    const udemy = window.CertBuddyAdapters.adapters.find((a) => a.name === 'udemy');
-    if (udemy) udemy.match = () => true;
-  })();
+  window.__certBuddyForceUdemy = true;
 </script>
+<script src="../../src/content/adapters.js?v=2101"></script>
 <script src="../../src/content/outcomes.js?v=2101"></script>
 <script src="../../src/content/tagger.js?v=2101"></script>
 <script>
