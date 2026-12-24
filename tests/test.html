@@ -434,6 +434,11 @@
   group('detectWeighted (taxonomy.js)');
   // =====================================================================
   {
+    const shortDX = Tax.detectWeighted({ question: '', yourAnswer: '', correctAnswer: 'A DX connection' });
+    assert(shortDX.apply.includes('dx'), 'detectWeighted: plain DX applies the Direct Connect tag');
+    const embeddedDX = Tax.detectWeighted({ question: '', yourAnswer: '', correctAnswer: 'The example label is DXword.' });
+    assert(!embeddedDX.apply.includes('dx') && !embeddedDX.suggest.includes('dx'),
+      'detectWeighted: DX inside another word does not tag Direct Connect');
     // 6 distinct non-concept topics mentioned ONLY in correctAnswer (score 2
     // each, apply-eligible) — one more than the apply cap of 5.
     const capResult = Tax.detectWeighted({

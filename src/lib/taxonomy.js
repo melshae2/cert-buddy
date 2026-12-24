@@ -25,7 +25,7 @@
     ['vpc-endpoint', 'VPC Endpoints / PrivateLink', 'networking', ['vpc endpoint', 'privatelink', 'private link', 'interface endpoint', 'gateway endpoint']],
     ['tgw', 'Transit Gateway', 'networking', ['transit gateway', 'tgw']],
     ['peering', 'VPC Peering', 'networking', ['vpc peering', 'peering connection']],
-    ['dx', 'Direct Connect', 'networking', ['direct connect', 'dx gateway', 'ddx']],
+    ['dx', 'Direct Connect', 'networking', ['direct connect', 'dx gateway', 'ddx', 'dx']],
     ['vpn', 'Site-to-Site VPN', 'networking', ['site-to-site vpn', 'site to site vpn', 'vpn tunnel', 'customer gateway', 'virtual private gateway']],
     ['route53', 'Route 53', 'networking', ['route 53', 'route53', 'hosted zone', 'latency routing', 'failover routing', 'geolocation routing']],
     ['cloudfront', 'CloudFront', 'networking', ['cloudfront', 'edge location', 'oai', 'origin access']],
