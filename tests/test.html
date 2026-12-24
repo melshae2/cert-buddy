@@ -756,6 +756,39 @@
       'exportJson returns the data even though lastExportAt cannot be written');
   }
 
+  group('backup export and import (store.js?v=2101)');
+  {
+    resetMem({
+      version: 2,
+      misses: [{ id: 'backup-miss', ts: 1000, question: q(1), topics: ['ec2'], notes: 'Review later' }],
+      outcomes: [{ id: 'backup-result', fp: 'fp-widget', ts: 1100, correct: true }]
+    });
+    const before = await Store.getAll();
+    const json = await Store.exportJson();
+    resetMem();
+    const restored = await Store.importJson(json);
+    const after = await Store.getAll();
+    assertEqual(JSON.stringify(restored), '{"added":1,"merged":0,"skipped":0,"outcomesAdded":1,"outcomesSkipped":0}',
+      'restoring an export adds the miss and result');
+    assertEqual(JSON.stringify(after.misses), JSON.stringify(before.misses), 'the backup preserves miss data');
+    assertEqual(JSON.stringify(after.outcomes), JSON.stringify(before.outcomes), 'the backup preserves result data');
+
+    const repeated = await Store.importJson(json);
+    assertEqual(JSON.stringify(repeated), '{"added":0,"merged":0,"skipped":1,"outcomesAdded":0,"outcomesSkipped":1}',
+      'importing the same export again skips both records');
+    assertEqual(JSON.stringify(await Store.getAll()), JSON.stringify(after), 'a repeat import leaves the store unchanged');
+
+    let error = '';
+    try {
+      await Store.importJson(JSON.stringify({ outcomes: [{ fp: 'fp-unexpected' }] }));
+    } catch (err) {
+      error = err.message;
+    }
+    assert(error.includes('no "misses" array'), 'an export without misses is rejected with an explanation');
+    assertEqual(JSON.stringify(await Store.getAll()), JSON.stringify(after),
+      'rejecting an invalid export leaves the store unchanged');
+  }
+
   group('damaged records do not break reading (store.js?v=2101)');
   {
     const base = { ts: 1000, question: q(1) };
