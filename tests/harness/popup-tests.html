@@ -151,6 +151,18 @@
       'a new popup loads the remaining site');
   });
 
+  test('A badge that cannot be restored says so', async () => {
+    await popup([], null, '', { hiddenHosts: ['first.example.test'] });
+    const button = d.querySelector('#hiddenBadges button');
+    S.setBadgeHidden = async () => { throw new Error('storage is full'); };
+    button.click();
+    await until('the failure message', () => d.getElementById('dataMsg').textContent);
+    assertEqual(d.getElementById('dataMsg').textContent, 'Could not restore the badge: storage is full',
+      'a failed restore is reported');
+    assert(!button.disabled && d.getElementById('hiddenBadges').textContent.includes('first.example.test'),
+      'the site stays listed and can be tried again');
+  });
+
   test('90217cd: a double click counts once', async () => {
     await popup([miss('a'), miss('b'), miss('c')]);
     let button = act('right');

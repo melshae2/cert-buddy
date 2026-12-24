@@ -269,6 +269,7 @@ summary::marker { content: ""; }
   flex-shrink: 0;
 }
 details[open] > .minihead::after { content: "\2212"; } /* minus sign */
+h2.minihead::after { content: none; } /* a plain heading does not expand */
 .minihead .count { color: var(--muted); }
 
 .list { display: flex; flex-direction: column; gap: 6px; }

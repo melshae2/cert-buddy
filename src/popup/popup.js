@@ -154,7 +154,10 @@
         show.disabled = true;
         try {
           await Store.setBadgeHidden(host, false);
+          $('dataMsg').textContent = `Badge restored on ${host}. Reload that page to see it.`;
           await load();
+        } catch (err) {
+          $('dataMsg').textContent = `Could not restore the badge: ${err.message}`;
         } finally {
           show.disabled = false;
         }
