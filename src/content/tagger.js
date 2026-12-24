@@ -836,10 +836,7 @@
   });
 
   $('hideHere').addEventListener('click', async () => {
-    const s = await Store.getSettings();
-    const hosts = new Set(s.hiddenHosts || []);
-    hosts.add(location.hostname);
-    await Store.setSettings({ hiddenHosts: [...hosts] });
+    await Store.setBadgeHidden(location.hostname, true);
     badgeHidden = true;
     panel.hidden = true;
     launcher.hidden = true;

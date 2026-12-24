@@ -81,9 +81,9 @@
     exam: 'INV-C01', host: 'example.test', yourAnswer: 'blue widget', correctAnswer: 'green widget',
     topics: ['ec2'], triaged: true, ...extra
   });
-  async function popup(misses, tab = 'recent', query = '') {
+  async function popup(misses, tab = 'recent', query = '', settings) {
     frame.style.width = '400px';
-    const seed = { version: 2, misses };
+    const seed = { version: 2, misses, settings };
     await open('popup-harness.html?r=' + Math.random() + '&seed=' + encodeURIComponent(JSON.stringify(seed)) + query);
     await until('the popup', () => w.__popupHarnessReady &&
       d.getElementById('statTotal').textContent === String(misses.length) &&
@@ -134,6 +134,21 @@
     assert(d.activeElement === tabs[2], 'End focuses the last tab');
     tabs[0].click();
     checkSelected(0);
+  });
+
+  test('Hidden badge settings are available before saving a miss', async () => {
+    await popup([], null, '', { hiddenHosts: ['first.example.test', 'second.example.test'] });
+    const section = d.getElementById('hiddenBadges');
+    assert(section && !d.getElementById('tab-data').hidden, 'the Data pane is available when only hidden sites are stored');
+    const first = section.querySelector('button');
+    assertEqual(first.getAttribute('aria-label'), 'Show badge on first.example.test', 'restore button names the site');
+    first.click();
+    await until('the restored host', () => !section.textContent.includes('first.example.test'));
+    const settings = await S.getSettings();
+    assertEqual(settings.hiddenHosts, ['second.example.test'], 'showing one badge only removes that site from storage');
+    await popup([], null, '', settings);
+    assertEqual(d.querySelector('#hiddenBadges button').getAttribute('aria-label'), 'Show badge on second.example.test',
+      'a new popup loads the remaining site');
   });
 
   test('90217cd: a double click counts once', async () => {
