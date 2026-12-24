@@ -118,13 +118,14 @@
     [/security\s*[–—-]?\s*specialty/i, 'SCS-C02'],
     [/developer\s*[–—-]?\s*associate/i, 'DVA-C02'],
     [/sysops\s+administrator/i, 'SOA-C02'],
-    [/cloud\s+practitioner/i, 'CLF-C02']
+    [/cloud\s+practitioner/i, 'CLF-C02'],
+    [/\baws\s+(?:certified\s+)?ai\s+practitioner\b/i, 'AIF-C01']
   ];
 
   function detectExam(pageText) {
     const s = String(pageText);
     const m = s.match(
-      /\b((?:SAP-C0\d|SAA-C0\d|ANS-C0\d|SCS-C0\d|DVA-C0\d|SOA-C0\d|DOP-C0\d|DEA-C0\d|MLA-C0\d|CLF-C0\d|AZ-\d{3}|SC-\d{3}|CKA|CKAD|CISSP)\b|Security\+(?![\w+]))/i
+      /\b((?:SAP-C0\d|SAA-C0\d|ANS-C0\d|SCS-C0\d|DVA-C0\d|SOA-C0\d|DOP-C0\d|DEA-C0\d|MLA-C0\d|CLF-C0\d|AIF-C01|AZ-\d{3}|SC-\d{3}|CKA|CKAD|CISSP)\b|Security\+(?![\w+]))/i
     );
     if (m) return m[1].toUpperCase();
     for (const [re, code] of EXAM_NAMES) if (re.test(s)) return code;
