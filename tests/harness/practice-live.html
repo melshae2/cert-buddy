@@ -35,7 +35,9 @@
        it's set, no reload needed. -->
   <button id="btnDeepMode">Switch to deep mode (shows the pre-submit gate)</button>
   <span id="modeStatus"></span>
+  <button id="btnAssertions">Run adapter assertions</button>
 </div>
+<pre id="assertionResults" role="status"></pre>
 <div id="questionBlock">
   <div data-purpose="question-content">
     <p>A company needs the LOWEST latency access to a 40 TB dataset in Amazon S3 from its on-premises data center for a nightly analytics job. Which approach should a solutions architect recommend?</p>
@@ -69,6 +71,7 @@
 <script src="../../src/content/adapters.js?v=2101"></script>
 <script src="../../src/content/outcomes.js?v=2101"></script>
 <script src="../../src/content/tagger.js?v=2101"></script>
+<script src="udemy-assertions.js"></script>
 <script>
 (function () {
   const modeStatus = document.getElementById('modeStatus');
@@ -95,6 +98,14 @@
   // already handled and passes the gate straight through either way)
   // re-running the reveal and re-inserting a second banner.
   let revealed = false;
+  wireUdemyAssertions(
+    'A company needs the LOWEST latency access to a 40 TB dataset in Amazon S3 from its on-premises data center for a nightly analytics job. Which approach should a solutions architect recommend?',
+    () => ({
+      yours: revealed ? ['Amazon S3 Transfer Acceleration for the nightly job'] : [],
+      correct: revealed ? ['AWS Direct Connect with an S3 gateway endpoint'] : []
+    })
+  );
+
   document.getElementById('btnCheck').addEventListener('click', () => {
     if (revealed) return;
     revealed = true;
