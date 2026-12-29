@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Cert Buddy · Cloud practice demo</title>
+    <link rel="icon" href="buddy.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <div class="brand">
+          <img src="buddy.png" width="42" height="42" alt="" />Cert Buddy
+          <small>Demo</small>
+        </div>
+        <nav aria-label="Project">
+          <a href="https://github.com/melshae2/cert-buddy">GitHub ↗</a
+          ><a
+            href="https://github.com/melshae2/cert-buddy/blob/main/CONTRIBUTING.md"
+            >Contribute ↗</a
+          ><a
+            class="install"
+            href="https://github.com/melshae2/cert-buddy#install"
+            >Install extension ↗</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main class="wrap" id="app"></main>
+    <footer class="wrap">
+      Original simulated questions · This tab only · No account or tracking
+    </footer>
+    <dialog aria-labelledby="reset-title">
+      <h2 id="reset-title">Reset this demo?</h2>
+      <p>
+        Your answers and captured misses will be cleared. The fictional
+        dashboard will still be available.
+      </p>
+      <form method="dialog" class="row">
+        <button value="cancel">Cancel</button
+        ><button class="primary" value="reset">Reset demo</button>
+      </form>
+    </dialog>
+    <script src="questions.js"></script>
+    <script src="rank.js"></script>
+    <script src="demo.js"></script>
+  </body>
+</html>
