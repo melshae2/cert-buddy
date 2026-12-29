@@ -129,10 +129,12 @@ record, and your data.
 
 ## Known limitations
 
-- **The topic list is for AWS SAP-C02.** On other exams, misses, notes, and
-  confidence still record, but automatic topic tagging may miss them.
-  In Weak areas, select **Review untagged questions** to see them in Recent. Support for other exams is the
-  next planned feature.
+- **The topic list is primarily for AWS SAP-C02**, with a small Azure
+  networking topic pack (Virtual Network, VNet Peering, and Network Security
+  Group). All exams still share one taxonomy; this is not full Azure exam
+  support. On other exams, misses, notes, and confidence still record, but
+  automatic topic tagging may miss them. In Weak areas, select **Review untagged questions**
+  to see them in Recent.
 - **It depends on each site's page structure.** A site redesign can break
   capture until the extractor in `src/content/adapters.js` is updated.
 - Tested in Chrome. Other Chromium browsers (Edge, Brave) should work but

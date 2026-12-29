@@ -33,6 +33,11 @@
     ['elb', 'ELB (ALB/NLB/GWLB)', 'networking', ['load balancer', 'alb', 'nlb', 'gwlb', 'elb', 'target group', 'listener rule']],
     ['sg-nacl', 'Security Groups / NACLs', 'networking', ['security group', 'network acl', 'nacl', 'ephemeral port']],
 
+    // --- Azure networking (specific names; avoid shared aliases such as subnet) ---
+    ['azure-vnet', 'Azure Virtual Network (VNet)', 'networking', ['azure virtual network', 'azure virtual networks', 'vnet', 'vnets']],
+    ['azure-vnet-peering', 'Azure VNet Peering', 'networking', ['vnet peering', 'azure virtual network peering']],
+    ['azure-nsg', 'Azure Network Security Group (NSG)', 'networking', ['network security group', 'network security groups', 'nsg', 'nsgs']],
+
     // --- Compute ---
     ['ec2', 'EC2', 'compute', ['ec2', 'instance type', 'ami', 'placement group']],
     ['asg', 'Auto Scaling', 'compute', ['auto scaling', 'autoscaling', 'asg', 'launch template', 'warm pool']],
@@ -184,7 +189,10 @@
   // Precompile one regex per topic: any alias, on word boundaries.
   const MATCHERS = TOPICS.map((t) => ({
     id: t.id,
-    re: new RegExp('(^|[^a-z0-9])(' + t.aliases.map(escape).join('|') + ')([^a-z0-9]|$)', 'i')
+    re: new RegExp('(^|[^a-z0-9])(' + t.aliases.map((alias) =>
+      // The full Azure NSG name contains the AWS alias; don't tag it as AWS.
+      t.id === 'sg-nacl' && alias === 'security group' ? '(?<!network )security group' : escape(alias)
+    ).join('|') + ')([^a-z0-9]|$)', 'i')
   }));
 
   /** @returns {string[]} topic ids mentioned in the text, in taxonomy order. */
