@@ -107,6 +107,28 @@
   const test = (name, fn) => tests.push({ name, fn });
 
   // ---- popup ------------------------------------------------------------
+  test('#80: relative Recent dates expose the exact local calendar date', async () => {
+    const recentTs = Date.now() - 25 * 60 * 60 * 1000;
+    const olderTs = Date.now() - 9 * 24 * 60 * 60 * 1000;
+    await popup([miss('recent-date', { ts: recentTs }), miss('older-date', { ts: olderTs })]);
+    const dateFor = (recordId) => d.querySelector(`#recentList [data-id="${recordId}"] .card-date`);
+    const recent = dateFor('recent-date');
+    const recentExact = new Date(recentTs).toLocaleDateString();
+    assertEqual(recent.tagName, 'TIME', 'the date uses semantic time markup');
+    assertEqual(recent.textContent, 'yesterday', 'the short relative label remains visible');
+    assertEqual(recent.title, recentExact, 'hover text shows the saved timestamp’s local date');
+    assertEqual(recent.getAttribute('aria-label'), recentExact, 'assistive technology gets the exact local date');
+    const older = dateFor('older-date');
+    const olderExact = new Date(olderTs).toLocaleDateString();
+    assertEqual(older.textContent, olderExact, 'an older record keeps its visible calendar date');
+    assertEqual(older.title, olderExact, 'the older date has the same local hover text');
+    assertEqual(older.getAttribute('aria-label'), olderExact, 'the older date is available to assistive technology');
+    await popup([miss('invalid-date', { ts: 'not-a-timestamp' })]);
+    const invalid = dateFor('invalid-date');
+    assertEqual(invalid.textContent, 'Invalid Date', 'an invalid legacy timestamp still renders');
+    assertEqual(invalid.getAttribute('datetime'), null, 'an invalid timestamp does not get an invalid datetime attribute');
+  });
+
   test('Recent searches displayed topic and reason labels without losing filters', async () => {
     await popup([
       miss('a', { topics: ['ec2', 'vpc-endpoint'], reason: 'no-recall', notes: 'review this detail',

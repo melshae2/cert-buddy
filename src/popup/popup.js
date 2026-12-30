@@ -58,7 +58,6 @@
     if (days < 7) return `${days}d ago`;
     return d.toLocaleDateString();
   };
-
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
@@ -969,6 +968,9 @@
     const n = attemptsOf(m).length;
     const rights = rightsOf(m).length;
     const url = safeUrl(m.url);
+    const savedDate = new Date(m.ts);
+    const exactDate = savedDate.toLocaleDateString();
+    const dateTime = Number.isFinite(savedDate.getTime()) ? ` datetime="${esc(savedDate.toISOString())}"` : '';
     card.innerHTML = `
       <div class="meta">
         <span>${esc(m.exam || 'untagged')} · ${esc(m.host || '')}</span>
@@ -980,7 +982,7 @@
       m.partial ? `<span class="partial-pill${m.partial.got === m.partial.of ? ' full' : ''}">${m.partial.got}/${m.partial.of}</span> · ` : ''
     }${m.qnum !== null && m.qnum !== undefined ? `${qnumPillHtml(m)} · ` : ''}${
       Number.isFinite(m.seconds) ? `${esc(m.seconds)}s · ` : ''
-    }${fmtDate(m.ts)}</span>
+    }<time class="card-date"${dateTime} title="${esc(exactDate)}" aria-label="${esc(exactDate)}">${esc(fmtDate(m.ts))}</time></span>
       </div>
       <div class="q clamp">${esc(m.question) || '<i>no question text</i>'}</div>
       <div class="ans">
