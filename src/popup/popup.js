@@ -149,6 +149,25 @@
     return `${Number((bytes / 1024 ** 2).toFixed(2))} MiB`;
   }
 
+  const storageHelp = $('storageHelp'), storageHint = $('storageHint');
+  const showHint = () => { storageHint.hidden = false; };
+  storageHelp.addEventListener('mouseenter', showHint);
+  storageHelp.addEventListener('focus', showHint);
+  storageHelp.addEventListener('click', showHint);
+  // The pointer can move from the button onto the hint while reading it.
+  storageHelp.parentElement.addEventListener('mouseleave', () => {
+    if (document.activeElement !== storageHelp) storageHint.hidden = true;
+  });
+  storageHelp.addEventListener('blur', () => {
+    if (!storageHelp.parentElement.matches(':hover')) storageHint.hidden = true;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !storageHint.hidden) {
+      e.preventDefault();
+      storageHint.hidden = true;
+    }
+  });
+
   let usageRequest = 0;
   async function showStorageUsage() {
     const request = ++usageRequest;
