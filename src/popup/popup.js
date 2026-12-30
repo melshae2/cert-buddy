@@ -1003,10 +1003,14 @@
         <button class="link danger" data-act="delete">Delete</button>
       </div>`;
 
-    card.querySelector('[data-act="expand"]').addEventListener('click', (e) => {
+    const expand = card.querySelector('[data-act="expand"]');
+    expand.setAttribute('aria-expanded', 'false');
+    expand.addEventListener('click', () => {
       const body = card.querySelector('.q');
       body.classList.toggle('clamp');
-      e.target.textContent = body.classList.contains('clamp') ? 'Show full' : 'Collapse';
+      const expanded = !body.classList.contains('clamp');
+      expand.setAttribute('aria-expanded', String(expanded));
+      expand.textContent = expanded ? 'Collapse' : 'Show full';
     });
 
     card.querySelector('[data-act="edit"]').addEventListener('click', () => {

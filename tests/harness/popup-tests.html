@@ -107,6 +107,32 @@
   const test = (name, fn) => tests.push({ name, fn });
 
   // ---- popup ------------------------------------------------------------
+  test('#81: Show full exposes each Recent card’s own expanded state', async () => {
+    const longQuestion = 'Invented question about fictional widget settings and practice data. '.repeat(8);
+    await popup([miss('long-a', { question: longQuestion + ' first' }),
+      miss('long-b', { question: longQuestion + ' second' })]);
+    const cards = [...d.querySelectorAll('#recentList .card')];
+    const buttons = cards.map((item) => item.querySelector('[data-act="expand"]'));
+    const questions = cards.map((item) => item.querySelector('.q'));
+    assertEqual(buttons.map((button) => button.getAttribute('aria-expanded')), ['false', 'false'],
+      'both clamped questions start collapsed');
+
+    buttons[0].click();
+    assertEqual(buttons.map((button) => button.getAttribute('aria-expanded')), ['true', 'false'],
+      'expanding the first question leaves the second collapsed');
+    assert(!questions[0].classList.contains('clamp') && questions[1].classList.contains('clamp'),
+      'only the first question loses its clamp');
+    assertEqual([buttons[0].textContent, buttons[1].textContent], ['Collapse', 'Show full'],
+      'the visible labels match each card state');
+
+    buttons[0].click();
+    assertEqual(buttons.map((button) => button.getAttribute('aria-expanded')), ['false', 'false'],
+      'Collapse returns the first question to false');
+    assert(questions[0].classList.contains('clamp') && questions[1].classList.contains('clamp'),
+      'both questions are clamped again');
+    assertEqual(buttons[0].textContent, 'Show full', 'the collapsed button label is restored');
+  });
+
   test('Recent searches displayed topic and reason labels without losing filters', async () => {
     await popup([
       miss('a', { topics: ['ec2', 'vpc-endpoint'], reason: 'no-recall', notes: 'review this detail',
