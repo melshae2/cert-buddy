@@ -125,6 +125,13 @@ record, and your data. In **Weak areas**, select a topic, or a reason under
   inside storage guards against corruption, not deletion (there is no restore
   button for it yet). **Import JSON** first shows how many records a backup
   would add, merge or skip; nothing changes until you confirm.
+- **Storage space:** the top of the **Data** tab shows how much local storage
+  is used. From 90% it says "Storage is nearly full", and at 100% "Storage is
+  full", which means new records may not be saved. The percentage is missing
+  when the browser does not report its storage limit, and the line says "Local
+  storage usage unavailable" when usage cannot be measured. **Export JSON**
+  still works in both cases. An export does not free space by itself; to do
+  that, delete records you no longer need.
 - **Study summary:** the **Data** tab also exports a CSV with topic labels,
   unique missed-question counts and total missed attempts. Unknown or untagged
   questions share a single bucket; questions tagged with multiple topics count
