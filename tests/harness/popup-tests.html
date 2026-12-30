@@ -382,6 +382,20 @@
     assertEqual(hrefs.filter((h) => !/^https?:/.test(h)), [], 'an imported javascript: or data: URL is never linked');
   });
 
+  test('capture mode exposes the pressed state to assistive technology', async () => {
+    await popup([], null, '', { mode: 'deep' });
+    const [quick, deep] = [...d.querySelectorAll('.mode-toggle button')];
+    await settle();
+    assertEqual([deep.getAttribute('aria-pressed'), quick.getAttribute('aria-pressed')], ['true', 'false'],
+      'the saved Deep mode is pressed on load, Quick is not');
+    quick.focus();
+    quick.click();
+    await settle();
+    assertEqual([quick.getAttribute('aria-pressed'), deep.getAttribute('aria-pressed')], ['true', 'false'],
+      'switching back to Quick marks Quick pressed and releases Deep');
+    assert(d.activeElement === quick, 'focus stays on the chosen mode button');
+  });
+
   // ---- capture (content scripts on the Udemy fixture) -------------------
   // The panel only mounts in a frame at least 480px wide, so 'panel' tests widen it.
   const exam = async (width = 400, query = '') => {

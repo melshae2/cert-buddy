@@ -1192,7 +1192,11 @@
   // update" shape as switchTab's active-class toggling above.
   const modeToggleButtons = document.querySelectorAll('.mode-toggle button');
   const markActiveMode = (m) => {
-    modeToggleButtons.forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+    modeToggleButtons.forEach((b) => {
+      const active = b.dataset.mode === m;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
   };
   Store.getMode().then(markActiveMode);
   modeToggleButtons.forEach((b) => {
