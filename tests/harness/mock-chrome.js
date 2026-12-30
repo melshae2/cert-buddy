@@ -144,7 +144,15 @@
 
   if (!root.storage || typeof root.storage !== 'object') root.storage = {};
   if (!root.storage.local || typeof root.storage.local.get !== 'function') {
-    root.storage.local = { get, set, remove, clear };
+    root.storage.local = {
+      get, set, remove, clear,
+      QUOTA_BYTES: 10 * 1024 * 1024,
+      async getBytesInUse(keys) {
+        const encoder = new TextEncoder();
+        return Object.entries(await get(keys)).reduce((sum, [key, value]) =>
+          sum + encoder.encode(key + JSON.stringify(value)).length, 0);
+      }
+    };
   }
   if (!root.storage.onChanged || typeof root.storage.onChanged.addListener !== 'function') {
     root.storage.onChanged = {
