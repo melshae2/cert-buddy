@@ -119,7 +119,10 @@
     [/developer\s*[–—-]?\s*associate/i, 'DVA-C02'],
     [/sysops\s+administrator/i, 'SOA-C02'],
     [/cloud\s+practitioner/i, 'CLF-C02'],
-    [/\baws\s+(?:certified\s+)?ai\s+practitioner\b/i, 'AIF-C01']
+    [/\baws\s+(?:certified\s+)?ai\s+practitioner\b/i, 'AIF-C01'],
+    // Full certification names only: the bare roles are also job titles, and Azure has its own Data Engineer Associate.
+    [/\baws\s+certified\s+data\s+engineer\s*[–—-]?\s*associate\b/i, 'DEA-C01'],
+    [/\baws\s+certified\s+machine\s+learning\s+engineer\s*[–—-]?\s*associate\b/i, 'MLA-C01']
   ];
 
   function detectExam(pageText) {
