@@ -678,6 +678,26 @@
     assert(d.activeElement.dataset.act === 'delete', 'focus returns to the record');
   });
 
+  test('Export JSON uses singular for one question and plural for zero or multiple', async () => {
+    for (const [records, expected] of [
+      [[], 'Exported 0 questions.'],
+      [[miss('a')], 'Exported 1 question.'],
+      [[miss('a'), miss('b')], 'Exported 2 questions.'],
+    ]) {
+      await popup(records, 'data');
+      // Prevent file download popups while still exercising the export handler.
+      const origClick = w.HTMLAnchorElement.prototype.click;
+      w.HTMLAnchorElement.prototype.click = () => {};
+      try {
+        id('export').click();
+        await until('export message', () => id('dataMsg').textContent === expected);
+        assertEqual(id('dataMsg').textContent, expected, `JSON export message for ${records.length}`);
+      } finally {
+        w.HTMLAnchorElement.prototype.click = origClick;
+      }
+    }
+  });
+
   test('delete everything: nothing at all stays in storage', async () => {
     await popup([miss('a')], 'data');
     await w.chrome.storage.local.set({ 'something.older': 1 });
