@@ -149,12 +149,13 @@ Questions with no recorded time are left out and counted below the table.
 
 ## Known limitations
 
-- **The topic list is primarily for AWS SAP-C02**, with a small Azure
-  networking topic pack (Virtual Network, VNet Peering, and Network Security
-  Group). All exams still share one taxonomy; this is not full Azure exam
-  support. On other exams, misses, notes, and confidence still record, but
-  automatic topic tagging may miss them. In Weak areas, select **Review untagged questions**
-  to see them in Recent.
+- **The topic list is primarily for AWS SAP-C02**, with small topic packs
+  for Azure networking (Virtual Network, VNet Peering, and Network Security
+  Group) and Kubernetes troubleshooting (pod scheduling, readiness probes,
+  and crash loops). All exams still share one taxonomy; these packs are not
+  full Azure or Kubernetes exam support. On other exams, misses, notes, and
+  confidence still record, but automatic topic tagging may miss them. In
+  Weak areas, select **Review untagged questions** to see them in Recent.
 - **It depends on each site's page structure.** A site redesign can break
   capture until the extractor in `src/content/adapters.js` is updated.
 - Tested in Chrome. Other Chromium browsers (Edge, Brave) should work but
