@@ -1260,6 +1260,12 @@
   });
 
   $('search').addEventListener('input', () => renderRecent());
+  $('search').addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing || !e.currentTarget.value) return;
+    e.preventDefault();
+    e.currentTarget.value = '';
+    renderRecent();
+  });
 
   $('clearFilter').addEventListener('click', () => {
     topicFilter = null;
