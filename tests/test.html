@@ -565,6 +565,78 @@
   }
 
   // =====================================================================
+  group('Kubernetes troubleshooting (taxonomy.js)');
+  // =====================================================================
+  {
+    const k8sIds = ['k8s-pod-scheduling', 'k8s-readiness-probe', 'k8s-crash-loop'];
+    const k8sOnly = (ids) => ids.filter((id) => k8sIds.includes(id));
+    const examples = [
+      ['The demo pod scheduling policy limits placement.', 'k8s-pod-scheduling'],
+      ['The pod reports FailedScheduling.', 'k8s-pod-scheduling'],
+      ['Inspect the kube-scheduler logs.', 'k8s-pod-scheduling'],
+      ['Set nodeSelector for the demo pod.', 'k8s-pod-scheduling'],
+      ['Review node affinity for the worker pod.', 'k8s-pod-scheduling'],
+      ['Inspect the taints and tolerations.', 'k8s-pod-scheduling'],
+      ['The readiness probe fails on the demo pod.', 'k8s-readiness-probe'],
+      ['Check the READINESS PROBES on both replicas.', 'k8s-readiness-probe'],
+      ['Set readinessProbe in the manifest.', 'k8s-readiness-probe'],
+      ['The test container reports CrashLoopBackOff.', 'k8s-crash-loop'],
+      ['The pod enters crash loop backoff.', 'k8s-crash-loop'],
+      ['The demo pod is in crash-loop-backoff.', 'k8s-crash-loop'],
+      ['Investigate the container crash loops.', 'k8s-crash-loop']
+    ];
+    for (const [text, expected] of examples) {
+      assertEqual(JSON.stringify(k8sOnly(Tax.detect(text))), JSON.stringify([expected]),
+        'Kubernetes: detects ' + expected + ' in ' + JSON.stringify(text));
+    }
+    assertEqual(JSON.stringify(k8sOnly(Tax.detect('A readiness probe fails while a pod reports CrashLoopBackOff.'))),
+      JSON.stringify(['k8s-readiness-probe', 'k8s-crash-loop']), 'Kubernetes: detects two distinct troubleshooting topics');
+
+    const unrelated = [
+      'A service runs on a node in another region.',
+      'Choose the best service for an EC2 node.',
+      'Schedule a batch job on a worker node.',
+      'A desktop program enters a crash loop on launch.',
+      'A pod of dolphins swims past the research vessel.',
+      'Review the readiness of the service.',
+      'Configure a liveness probe.',
+      'myCrashLoopBackOffSuffix and preFailedScheduling and readinessProbeExtra',
+      'Kubernetes and EKS',
+      ''
+    ];
+    for (const text of unrelated) {
+      assertEqual(k8sOnly(Tax.detect(text)).length, 0,
+        'Kubernetes: no troubleshooting tag for ' + JSON.stringify(text));
+    }
+
+    const weighted = Tax.detectWeighted({
+      question: 'The demo pod has a readiness probe and repeatedly restarts.',
+      yourAnswer: 'Change its node selector.',
+      correctAnswer: 'Investigate CrashLoopBackOff.'
+    });
+    assertEqual(JSON.stringify(k8sOnly(weighted.apply)), JSON.stringify(['k8s-crash-loop']),
+      'Kubernetes: correct-answer hit auto-applies crash-loop topic');
+    assertEqual(JSON.stringify(k8sOnly(weighted.suggest)), JSON.stringify(['k8s-readiness-probe', 'k8s-pod-scheduling']),
+      'Kubernetes: question-only and wrong-answer-only hits remain suggestions');
+
+    const generic = Tax.detectWeighted({
+      question: 'A service uses a node.',
+      yourAnswer: 'Restart the service.',
+      correctAnswer: 'Schedule work on another node.'
+    });
+    assertEqual(k8sOnly([...generic.apply, ...generic.suggest]).length, 0,
+      'Kubernetes: generic words do not tag unrelated captures even across multiple fields');
+    assert(Tax.detect('Kubernetes and EKS').includes('eks'),
+      'Kubernetes: existing EKS topic detection remains unchanged');
+
+    for (const id of k8sIds) {
+      assertEqual(Tax.get(id)?.category, 'containers', 'Kubernetes: ' + id + ' uses the existing containers category');
+      assert(Tax.search('kubernetes').some((t) => t.id === id),
+        'Kubernetes: ' + id + ' is available in the manual topic picker');
+    }
+  }
+
+  // =====================================================================
   group('detectDiscriminator (adapters.js)');
   // =====================================================================
   {
