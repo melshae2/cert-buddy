@@ -886,7 +886,8 @@
     else if (topicFilter) rows = rows.filter((m) => (m.topics || []).includes(topicFilter));
     if (q) {
       rows = rows.filter((m) =>
-        [m.question, m.yourAnswer, m.correctAnswer, m.notes, m.exam]
+        [m.question, m.yourAnswer, m.correctAnswer, m.notes, m.exam,
+          ...(m.topics || []).map(Tax.label), Tax.reasonLabel(m.reason)]
           .join(' ')
           .toLowerCase()
           .includes(q)
