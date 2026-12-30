@@ -162,6 +162,17 @@
     assert(escape(), 'a second Escape is left alone');
     assert(!d.getElementById('filterbar').hidden, 'the topic filter remains active');
 
+    const clear = id('clearSearch');
+    assert(clear && !shown(clear), 'Clear search is hidden after Escape');
+    search('amber widget');
+    assert(shown(clear) && clear.type === 'button', 'typing reveals a native Clear search button');
+    clear.focus();
+    clear.click();
+    assertEqual(input.value, '', 'Clear search empties the query');
+    assert(!shown(clear) && d.activeElement === input, 'the button hides and returns focus to search');
+    assertEqual(ids(), ['a', 'b'], 'Clear search restores only the selected topic');
+    assertEqual(id('recentCount').textContent, 'Showing 2 of 2', 'Clear search updates the count');
+
     d.querySelector('[data-tab="weak"]').click();
     const untagged = [...d.querySelectorAll('#weakList button')]
       .find((b) => b.textContent.startsWith('Review untagged questions'));

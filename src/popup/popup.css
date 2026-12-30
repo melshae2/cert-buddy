@@ -489,8 +489,11 @@ main { padding: 12px 14px 18px; }
 }
 .filterbar[hidden] { display: none; }
 
+.search-row { display: flex; gap: 8px; margin-bottom: 9px; }
+#clearSearch { white-space: nowrap; }
+#clearSearch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #search {
-  width: 100%; padding: 8px 10px; margin-bottom: 9px;
+  flex: 1; min-width: 0; padding: 8px 10px;
   border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--bg); color: var(--fg); font-size: 12.5px;
 }

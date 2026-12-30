@@ -917,7 +917,9 @@
   function renderRecent(limit = RECENT_BATCH) {
     recentLimit = limit;
     const el = $('recentList');
-    const q = $('search').value.trim().toLowerCase();
+    const query = $('search').value;
+    $('clearSearch').hidden = !query;
+    const q = query.trim().toLowerCase();
 
     $('filterbar').hidden = !topicFilter;
     if (topicFilter) $('filterLabel').textContent = topicFilter === UNTAGGED ? 'Untagged' : Tax.label(topicFilter);
@@ -1265,6 +1267,12 @@
     e.preventDefault();
     e.currentTarget.value = '';
     renderRecent();
+  });
+
+  $('clearSearch').addEventListener('click', () => {
+    $('search').value = '';
+    renderRecent();
+    $('search').focus();
   });
 
   $('clearFilter').addEventListener('click', () => {

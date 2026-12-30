@@ -94,7 +94,10 @@
               Filtered to <b id="filterLabel"></b>
               <button class="link" id="clearFilter">clear</button>
             </div>
-            <input type="text" id="search" aria-label="Search misses" placeholder="Search text, topics, reasons…" />
+            <div class="search-row">
+              <input type="text" id="search" aria-label="Search misses" placeholder="Search text, topics, reasons…" />
+              <button type="button" class="link" id="clearSearch" hidden>Clear search</button>
+            </div>
             <div id="recentCount" role="status"></div>
             <div id="recentList" class="list"></div>
             <button type="button" class="btn" id="recentMore" aria-controls="recentList" hidden>Load more</button>
