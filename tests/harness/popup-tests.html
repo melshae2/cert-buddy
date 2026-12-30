@@ -302,6 +302,61 @@
     assert(d.querySelector('#recentList .empty'), 'no matches still shows the empty state');
   });
 
+  test('#48: Where time went shows median time and samples per topic', async () => {
+    const table = () => d.querySelector('#timeList table');
+    const cells = (sel) => [...d.querySelectorAll(sel)].map((r) => [...r.cells].map((c) => c.textContent.trim()));
+    const body = () => cells('#timeList tbody tr');
+    const text = () => id('timeList').textContent.replace(/\s+/g, ' ').trim();
+    await popup([
+      miss('a', { topics: ['ec2'], seconds: 80 }),
+      miss('b', { topics: ['ec2'], seconds: 95 }),
+      miss('c', { topics: ['ec2'], seconds: 3600 }),
+      miss('d', { topics: ['s3'], seconds: 0 }),
+      miss('e', { topics: ['s3'], seconds: null }),
+      miss('f', { topics: ['iam', 'vpc'], seconds: 20 }),
+      miss('g', { topics: ['iam'], seconds: 25 }),
+      miss('h', { topics: [], seconds: 50 })
+    ], 'weak');
+    const section = id('timeDetails');
+    assert(section && !section.open && !table().checkVisibility(), 'the section starts collapsed');
+    assertEqual(id('timeCount').textContent, ' · 4', 'the heading counts the topics');
+    section.querySelector('summary').click();
+    assert(section.open && shown(table()), 'activating the heading opens the table');
+    assertEqual(cells('#timeList thead tr'), [['Topic', 'Median time', 'Samples']], 'the columns are labeled');
+    assertEqual(body(), [['EC2', '1m 35s', '3'], ['IAM', '22.5s', '2'], ['VPC', '20s', '1'], ['S3', '0s', '1']],
+      'rows show topic labels, medians and sample sizes, slowest first');
+    assert(text().includes('Based on 6 saved questions'), 'the note counts each timed question once');
+    assert(text().includes('Left out: 1 question with no recorded time and 1 question with no topic.'),
+      'the note says what was left out');
+    assert(!text().includes('widget'), 'no question or answer text is shown');
+
+    click(d.querySelector('#recentList [data-id="d"] [data-act="delete"]'));
+    click(yes());
+    await until('the redrawn table', () => body().length === 3);
+    assertEqual(body().map((r) => r[0]), ['EC2', 'IAM', 'VPC'], 'deleting a record updates the table');
+    id('toastUndo').click();
+    await until('the restored row', () => body().length === 4);
+    assert(section.open, 'Undo restores the row and the section stays open');
+
+    await popup([miss('a'), miss('b', { seconds: null })], 'weak');
+    assert(!table() && id('timeCount').textContent === '', 'no timed records means no table');
+    assertEqual(text(), 'No timed answers on tagged questions yet. Left out: 2 questions with no recorded time.',
+      'the empty state explains why');
+
+    await popup([miss('a', { fp: 'widget-a' })], 'weak');
+    await S.logOutcome({ fp: 'widget-a', outcome: 'correct', seconds: 40 });
+    click(act('right'));
+    await until('the linked time', table);
+    assertEqual(body(), [['EC2', '40s', '1']], 'a record without its own time uses the matching outcome');
+    assert(!text().includes('Left out'), 'nothing is reported left out when every record counts');
+
+    await popup([miss('a', { topics: ['<b>x</b>' + 'widget'.repeat(30)], seconds: 3600 })], 'weak');
+    id('timeDetails').open = true;
+    assert(!table().querySelector('b') && body()[0][0].startsWith('<b>x</b>'), 'imported topic names stay plain text');
+    assert(table().getBoundingClientRect().right <= 400 && d.documentElement.scrollWidth <= 400,
+      'a long topic name wraps inside the 400px popup');
+  });
+
   test('Popup tabs announce selection and support arrow, Home and End keys', async () => {
     await popup([miss('a')], null);
     const tabs = [...d.querySelectorAll('[role="tablist"] [role="tab"]')];

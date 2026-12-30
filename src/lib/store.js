@@ -1392,6 +1392,50 @@
     },
 
     /**
+     * Median answer time and sample size per topic, slowest topic first.
+     * A median keeps one forgotten tab from dominating a topic. Each saved
+     * record is one sample (repeats keep a single `seconds`) and counts once
+     * toward each of its topics. 0 is a real reading; a missing, non-numeric
+     * or negative one is left out and counted in `missing`.
+     *
+     * `outcomes` (optional): records saved from the capture panel or the
+     * correct-answer toast carry no `seconds`, so the time logged on the
+     * outcome with the same fp stands in. Outcomes with no saved record are
+     * ignored, because only saved records have topics. Pure.
+     * @returns {{topics:{topic:string,median:number,samples:number}[], timed:number, missing:number, untagged:number}}
+     */
+    timeByTopic(misses, outcomes = []) {
+      const isTime = (s) => Number.isFinite(s) && s >= 0;
+      const logged = new Map();
+      for (const o of Array.isArray(outcomes) ? outcomes : []) {
+        if (o && o.fp && isTime(o.seconds) && !logged.has(o.fp)) logged.set(o.fp, o.seconds);
+      }
+
+      const groups = new Map(); // topic -> seconds[]
+      let timed = 0, missing = 0, untagged = 0;
+      for (const m of Array.isArray(misses) ? misses : []) {
+        if (!m) continue;
+        if (Store.isUntagged(m)) { untagged++; continue; }
+        const seconds = isTime(m.seconds) ? m.seconds : m.fp ? logged.get(m.fp) : undefined;
+        if (seconds === undefined) { missing++; continue; }
+        timed++;
+        for (const t of new Set(m.topics)) {
+          if (typeof t !== 'string' || !t.trim()) continue;
+          if (!groups.has(t)) groups.set(t, []);
+          groups.get(t).push(seconds);
+        }
+      }
+
+      const topics = [...groups.entries()].map(([topic, times]) => {
+        times.sort((a, b) => a - b);
+        const mid = times.length >> 1;
+        const median = times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
+        return { topic, median, samples: times.length };
+      }).sort((a, b) => b.median - a.median || b.samples - a.samples || a.topic.localeCompare(b.topic));
+      return { topics, timed, missing, untagged };
+    },
+
+    /**
      * Topics ranked by recency-weighted attempts, 14-day half-life — a topic
      * you just missed outranks one you used to miss a lot but haven't lately.
      * A "got it right" event decays the same way and is subtracted, so a

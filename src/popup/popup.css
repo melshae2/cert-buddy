@@ -302,6 +302,19 @@ h2.minihead::after { content: none; } /* a plain heading does not expand */
 }
 .show-more:hover { color: var(--accent); }
 
+/* --- where time went --- */
+.time-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.time-table th, .time-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+.time-table th:first-child { text-align: left; }
+.time-table thead th {
+  font-family: var(--mono); font-size: 10px; font-weight: 400; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--muted); white-space: nowrap;
+}
+.time-table tbody th { font-weight: 600; overflow-wrap: anywhere; padding-left: 19px; text-indent: -15px; }
+.time-table .dot { margin-right: 7px; }
+.time-table td { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#timeList .note { margin: 8px 0 0; }
+
 /* Category dot — color set inline per-row from --cat-<category>. */
 .dot {
   display: inline-block; width: 8px; height: 8px; border-radius: 50%;

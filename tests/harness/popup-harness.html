@@ -113,7 +113,7 @@
     // the raw markup.
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = '../../src/popup/popup.css?v=2103';
+    link.href = '../../src/popup/popup.css?v=2104';
     document.head.appendChild(link);
 
     // Sequential, not parallel: store.js must finish attaching
@@ -121,7 +121,7 @@
     // IIFEs, and popup.js's top-level code touches all three the instant it
     // executes (no DOMContentLoaded gate in popup.js — it runs inline).
     const scripts = [
-      '../../src/lib/store.js?v=2103',
+      '../../src/lib/store.js?v=2104',
       '../../src/lib/taxonomy.js?v=2101',
       '../../src/lib/theme.js?v=2101',
       '../../src/popup/popup.js?v=2104'
