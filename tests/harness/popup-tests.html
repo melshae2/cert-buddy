@@ -107,6 +107,60 @@
   const test = (name, fn) => tests.push({ name, fn });
 
   // ---- popup ------------------------------------------------------------
+  test('Recent searches displayed topic and reason labels without losing filters', async () => {
+    await popup([
+      miss('a', { topics: ['ec2', 'vpc-endpoint'], reason: 'no-recall', notes: 'review this detail',
+        yourAnswer: 'amber widget', correctAnswer: 'violet widget', exam: 'INV-C02' }),
+      miss('b', { topics: ['vpc-endpoint'], reason: 'misread' }),
+      miss('c', { topics: ['s3'], reason: 'no-recall' }),
+      miss('d', { topics: undefined, reason: 'never-learned' }),
+      miss('e', { topics: [], reason: undefined, notes: 'old note' })
+    ]);
+    const ids = () => [...d.querySelectorAll('#recentList .card')].map((c) => c.dataset.id).sort();
+    const search = (value) => {
+      const input = d.getElementById('search');
+      input.value = value;
+      input.dispatchEvent(new w.Event('input', { bubbles: true }));
+    };
+
+    search('  pRiVaTeLiNk  ');
+    assertEqual(ids(), ['a', 'b'], 'a topic label, including a second tag, matches case-insensitively');
+    search("COULDN'T RECALL");
+    assertEqual(ids(), ['a', 'c'], 'a displayed reason matches case-insensitively');
+    search('never learned it');
+    assertEqual(ids(), ['d'], 'a record without topics still matches its reason');
+    search('old note');
+    assertEqual(ids(), ['e'], 'a record without a reason or topics still matches its note');
+    for (const query of ['number a', 'amber widget', 'violet widget', 'review this detail', 'inv-c02']) {
+      search(query);
+      assertEqual(ids(), ['a'], 'existing text search still matches ' + query);
+    }
+    search('no matching text');
+    assertEqual(ids(), [], 'an unmatched search shows no cards');
+    search('');
+    assertEqual(ids(), ['a', 'b', 'c', 'd', 'e'], 'clearing search restores all records');
+
+    d.querySelector('[data-tab="weak"]').click();
+    const topic = [...d.querySelectorAll('#weakList .bar')]
+      .find((b) => b.querySelector('.name').textContent === 'VPC Endpoints / PrivateLink');
+    topic.click();
+    assertEqual(ids(), ['a', 'b'], 'the existing topic filter selects its records');
+    search("couldn't recall");
+    assertEqual(ids(), ['a'], 'reason search excludes a match outside the selected topic');
+    search('');
+    assertEqual(ids(), ['a', 'b'], 'clearing search restores the filtered list');
+    assert(!d.getElementById('filterbar').hidden, 'the topic filter remains active');
+
+    d.querySelector('[data-tab="weak"]').click();
+    const untagged = [...d.querySelectorAll('#weakList button')]
+      .find((b) => b.textContent.startsWith('Review untagged questions'));
+    untagged.click();
+    search('never learned');
+    assertEqual(ids(), ['d'], 'the untagged filter also works with reason search');
+    search('');
+    assertEqual(ids(), ['d', 'e'], 'clearing search keeps the untagged filter');
+  });
+
   test('Popup tabs announce selection and support arrow, Home and End keys', async () => {
     await popup([miss('a')], null);
     const tabs = [...d.querySelectorAll('[role="tablist"] [role="tab"]')];
