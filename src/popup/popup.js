@@ -1292,7 +1292,8 @@
 
   $('export').addEventListener('click', async () => {
     await exportNow();
-    $('dataMsg').textContent = `Exported ${misses.length} questions.`;
+    const count = misses.length;
+    $('dataMsg').textContent = `Exported ${count} question${count === 1 ? '' : 's'}.`;
     await load(); // clears the export nudge
   });
 
