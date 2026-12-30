@@ -147,8 +147,19 @@
     assertEqual(ids(), ['a', 'b'], 'the existing topic filter selects its records');
     search("couldn't recall");
     assertEqual(ids(), ['a'], 'reason search excludes a match outside the selected topic');
-    search('');
+    const input = d.getElementById('search');
+    input.focus();
+    const escape = (isComposing = false) => input.dispatchEvent(new w.KeyboardEvent('keydown', {
+      key: 'Escape', bubbles: true, cancelable: true, isComposing
+    }));
+    assert(escape(true), 'Escape is left alone during text composition');
+    assertEqual(input.value, "couldn't recall", 'composition keeps the query');
+    assert(!escape(), 'Escape handles a nonempty search');
+    assertEqual(input.value, '', 'Escape clears the query');
+    assert(d.activeElement === input, 'focus stays in search');
+    assertEqual(d.getElementById('recentCount').textContent, 'Showing 2 of 2', 'count reflects the topic filter');
     assertEqual(ids(), ['a', 'b'], 'clearing search restores the filtered list');
+    assert(escape(), 'a second Escape is left alone');
     assert(!d.getElementById('filterbar').hidden, 'the topic filter remains active');
 
     d.querySelector('[data-tab="weak"]').click();
