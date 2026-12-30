@@ -359,6 +359,36 @@
     assertEqual((await stored())[0], before, 'delete then Undo keeps the attempt and note added meanwhile');
   });
 
+  test('the editor keeps an unknown topic available for correction', async () => {
+    await popup([miss('a', { topics: [] })]);
+    click(act('edit'));
+    const field = card().querySelector('[data-role="addTopic"]');
+    const hint = () => d.getElementById(field.getAttribute('aria-describedby'));
+    const enter = (value) => {
+      field.value = value;
+      field.dispatchEvent(new w.Event('input'));
+      field.dispatchEvent(new w.Event('change'));
+    };
+    enter('Moon widgets');
+    assertEqual(field.value, 'Moon widgets', 'unknown text remains editable');
+    assert(hint()?.getAttribute('role') === 'status' && /suggestions/i.test(hint().textContent),
+      'the field is described by an accessible hint');
+    assertEqual(field.getAttribute('aria-invalid'), 'true', 'the unmatched value is marked invalid');
+    assertEqual(card().querySelectorAll('.removable').length, 0, 'no unknown chip');
+    click(act('save'));
+    assert(d.activeElement === field, 'Save returns to the unmatched topic');
+    enter('  ');
+    assert(!hint()?.textContent && !field.hasAttribute('aria-invalid'), 'blank input clears the hint');
+    enter('Moon widgets');
+    enter(' s3 ');
+    assert(!hint()?.textContent && !field.hasAttribute('aria-invalid'), 'a correction clears the hint');
+    enter('S3');
+    assertEqual(card().querySelectorAll('.removable').length, 1, 'one chip for both label spellings');
+    click(act('save'));
+    await until('the saved topic', async () => (await stored())[0].topics.length);
+    assertEqual((await stored())[0].topics, ['s3'], 'only the known topic is saved');
+  });
+
   test('f0b7ac4: the editor writes only what you changed', async () => {
     await popup([miss('a')]);
     click(act('edit'));

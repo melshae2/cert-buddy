@@ -1071,8 +1071,11 @@
     (target ? target.querySelector('[data-act="delete"]') : $('savingRow').hidden ? $('expand') : $('savingText')).focus();
   }
 
+  let topicHintNumber = 0;
+
   /** Inline edit form — replaces the card in place. */
   function renderEditor(m) {
+    const hintId = `topic-hint-${++topicHintNumber}`;
     const form = document.createElement('div');
     form.className = 'card editing';
     let topics = new Set(m.topics || []);
@@ -1092,7 +1095,8 @@
       </div>
       <label class="f">Topics</label>
       <div class="tags" data-role="chips"></div>
-      <input type="text" list="cb-topics" placeholder="Add a topic…" data-role="addTopic" aria-label="Add a topic">
+      <input type="text" list="cb-topics" placeholder="Add a topic…" data-role="addTopic" aria-label="Add a topic" aria-describedby="${hintId}">
+      <span class="note" id="${hintId}" role="status"></span>
       <label class="f">Why you missed it</label>
       <select class="ed" data-k="reason" aria-label="Why you missed it">
         <option value="">—</option>
@@ -1140,15 +1144,33 @@
     drawChips();
 
     const add = form.querySelector('[data-role="addTopic"]');
-    add.addEventListener('change', () => {
-      const hit = Tax.TOPICS.find(
-        (t) => t.label.toLowerCase() === add.value.trim().toLowerCase()
-      );
+    const hint = form.querySelector('#' + hintId);
+    function matchTopic() {
+      const label = add.value.trim().toLowerCase();
+      return Tax.TOPICS.find(t => t.label.toLowerCase() === label);
+    }
+    function clearHint() {
+      hint.textContent = '';
+      add.removeAttribute('aria-invalid');
+    }
+    function addTopic() {
+      const hit = matchTopic();
+      if (!hit && add.value.trim()) {
+        add.setAttribute('aria-invalid', 'true');
+        if (!hint.textContent) hint.textContent = 'Choose a topic from the suggestions.';
+        return false;
+      }
+      clearHint();
       if (hit) {
         topics.add(hit.id);
         drawChips();
       }
       add.value = '';
+      return true;
+    }
+    add.addEventListener('change', addTopic);
+    add.addEventListener('input', () => {
+      if (hint.textContent && (!add.value.trim() || matchTopic())) clearHint();
     });
 
     form.querySelector('[data-act="cancel"]').addEventListener('click', () => {
@@ -1158,6 +1180,10 @@
     });
 
     form.querySelector('[data-act="save"]').addEventListener('click', async () => {
+      if (!addTopic()) {
+        add.focus();
+        return;
+      }
       // Saving the inline editor IS the triage step — the debrief's [triage]
       // action lands here, and this is what should clear the untriaged marker.
       // Only write what you changed here: the study page may have filled in
