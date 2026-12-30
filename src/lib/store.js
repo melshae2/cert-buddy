@@ -47,8 +47,9 @@
     return err;
   }
 
+  const DB_VERSION = 2;
   const emptyDb = () => ({
-    version: 2,
+    version: DB_VERSION,
     misses: [],
     // Passive outcome log (Correct/Incorrect banner detections) — one record
     // per question fingerprint, independent of the miss log. See
@@ -432,6 +433,9 @@
     }
     if (!incoming || !Array.isArray(incoming.misses)) {
       throw new Error('Not a Cert Buddy export (no "misses" array).');
+    }
+    if (incoming.version > DB_VERSION) {
+      throw new Error('This backup needs a newer version of Cert Buddy. Update the extension and try again.');
     }
     return incoming;
   }
