@@ -1691,8 +1691,38 @@
     const b = window.CertBuddyStore;
 
     resetMem();
-    await Promise.all([a.addMiss({ question: q(1) }), b.addMiss({ question: q(2) })]);
-    assertEqual((await a.getMisses()).length, 2, 'two tabs adding a miss at once keep both');
+    // Hold A's first write while B asks for its turn. Give B a full task
+    // to read stale data if the worker ever stops serializing writes.
+    const storage = window.chrome.storage.local;
+    const set = storage.set;
+    let started, release;
+    const writing = new Promise((resolve) => { started = resolve; });
+    const gate = new Promise((resolve) => { release = resolve; });
+    storage.set = async (data) => {
+      storage.set = set;
+      started();
+      await gate;
+      return set(data);
+    };
+    try {
+      const first = a.addMiss({ question: q(1) });
+      await Promise.race([writing, first.then(() => { throw new Error('expected a write'); })]);
+      const second = b.addMiss({ question: q(2) });
+      setTimeout(release, 0);
+      await Promise.all([first, second]);
+    } finally {
+      release();
+      storage.set = set;
+    }
+    const before = await a.getMisses();
+    assertEqual(JSON.stringify(before.map((m) => m.question).sort()), JSON.stringify([q(1), q(2)]),
+      'two tabs adding a miss at once keep both questions');
+
+    await Promise.all([a.addMiss({ question: q(1) }), b.addMiss({ question: q(1) })]);
+    const history = (misses) => misses.map((m) => [m.question, m.id, m.attempts.length]).sort();
+    const expected = before.map((m) => [m.question, m.id, m.question === q(1) ? 3 : 1]).sort();
+    assertEqual(JSON.stringify(history(await b.getMisses())), JSON.stringify(expected),
+      'two retries keep both IDs and add attempts only to the repeated question');
     await Promise.all([a.addMiss({ question: q(3) }), b.setSettings({ mode: 'deep' })]);
     assertEqual(JSON.stringify([(await a.getMisses()).length, await a.getMode()]), '[3,"deep"]',
       'a miss in one tab and a setting in another both stick');
