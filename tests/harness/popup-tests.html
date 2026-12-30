@@ -107,6 +107,28 @@
   const test = (name, fn) => tests.push({ name, fn });
 
   // ---- popup ------------------------------------------------------------
+  test('#83: Weak areas announces its expanded state only when a toggle exists', async () => {
+    const topicIds = ['iam', 'sts', 'organizations', 'identity-center', 'cognito', 'ram', 'control-tower'];
+    await popup(topicIds.map((topic, i) => miss('topic-' + i, { topics: [topic] })), 'weak');
+    const toggle = () => d.querySelector('#weakList .show-more[aria-expanded]');
+    assert(!!toggle(), 'seven ranked topics show an expansion button');
+    assertEqual(toggle()?.getAttribute('aria-expanded'), 'false', 'the collapsed button announces false');
+    toggle()?.click();
+    assertEqual(toggle()?.getAttribute('aria-expanded'), 'true', 'Show all announces true');
+    assert(d.getElementById('weakList').classList.contains('expanded'), 'Show all expands the topic list');
+    assertEqual(toggle()?.textContent, 'show less', 'the expanded label says Show less');
+    toggle()?.click();
+    assertEqual(toggle()?.getAttribute('aria-expanded'), 'false', 'Show less announces false');
+    assert(!d.getElementById('weakList').classList.contains('expanded'), 'Show less collapses the topic list');
+    assertEqual(toggle()?.textContent, 'show all 7 topics', 'the collapsed label names all topics');
+
+    await popup([...topicIds.slice(0, 6).map((topic, i) => miss('six-' + i, { topics: [topic] })),
+      miss('untagged', { topics: [], triaged: false })], 'weak');
+    assert(!d.querySelector('#weakList .show-more[aria-expanded]'), 'six ranked topics need no expansion button');
+    assert(!![...d.querySelectorAll('#weakList .show-more')].find((button) =>
+      button.textContent.startsWith('Review untagged questions')), 'the separate untagged-review button remains');
+  });
+
   test('Recent searches displayed topic and reason labels without losing filters', async () => {
     await popup([
       miss('a', { topics: ['ec2', 'vpc-endpoint'], reason: 'no-recall', notes: 'review this detail',
