@@ -678,6 +678,39 @@
     assert(d.activeElement.dataset.act === 'delete', 'focus returns to the record');
   });
 
+  test('#84: Escape keeps a record from either delete confirmation button', async () => {
+    for (const button of ['delete-yes', 'keep']) {
+      await popup([miss('escape-' + button)]);
+      click(act('delete'));
+      await settle();
+      const box = d.querySelector('#recentList .confirm');
+      const focused = d.querySelector(`#recentList [data-act="${button}"]`);
+      focused.focus();
+      const event = new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      focused.dispatchEvent(event);
+      await settle();
+      assert(event.defaultPrevented, `Escape from ${button} is handled`);
+      assert(!d.querySelector('#recentList .confirm'), `Escape from ${button} closes the confirmation`);
+      assertEqual((await stored()).map((m) => m.id), ['escape-' + button], `Escape from ${button} keeps the record`);
+      assert(d.activeElement === act('delete'), `Escape from ${button} returns focus to Delete`);
+      assert(!toastText(), `Escape from ${button} does not show an undo toast`);
+    }
+  });
+
+  test('#84: Escape does not intercept Delete everything', async () => {
+    await popup([miss('escape-all')], 'data');
+    let confirmations = 0;
+    w.confirm = () => { confirmations++; return false; };
+    const clear = id('clear');
+    clear.focus();
+    const event = new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    clear.dispatchEvent(event);
+    assert(!event.defaultPrevented, 'Escape outside a record confirmation is untouched');
+    clear.click();
+    assertEqual(confirmations, 1, 'Delete everything still uses its own confirmation');
+    assertEqual((await stored()).map((m) => m.id), ['escape-all'], 'canceling Delete everything keeps the record');
+  });
+
   test('delete everything: nothing at all stays in storage', async () => {
     await popup([miss('a')], 'data');
     await w.chrome.storage.local.set({ 'something.older': 1 });

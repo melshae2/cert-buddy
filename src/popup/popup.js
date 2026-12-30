@@ -1047,10 +1047,16 @@
     const actions = card.querySelector('.actions');
     actions.hidden = true;
     card.appendChild(box);
-    box.querySelector('[data-act="keep"]').addEventListener('click', () => {
+    const keepRecord = () => {
       box.remove();
       actions.hidden = false;
       actions.querySelector('[data-act="delete"]').focus();
+    };
+    box.querySelector('[data-act="keep"]').addEventListener('click', keepRecord);
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      keepRecord();
     });
     box.querySelector('[data-act="delete-yes"]').addEventListener('click', async () => {
       const at = [...card.parentNode.children].indexOf(card);
