@@ -468,6 +468,50 @@
   }
 
   // =====================================================================
+  group('Azure networking (taxonomy.js)');
+  // =====================================================================
+  {
+    const azureIds = ['azure-vnet', 'azure-vnet-peering', 'azure-nsg'];
+    const azureOnly = (text) => Tax.detect(text).filter((id) => azureIds.includes(id));
+
+    assertEqual(JSON.stringify(azureOnly('Configure an Azure Virtual Network.')), JSON.stringify(['azure-vnet']),
+      'Azure: full virtual network name is detected');
+    assertEqual(JSON.stringify(azureOnly('Connect two VNets.')), JSON.stringify(['azure-vnet']),
+      'Azure: plural VNet acronym is detected case-insensitively');
+    assertEqual(JSON.stringify(azureOnly('Enable VNet peering.')), JSON.stringify(['azure-vnet', 'azure-vnet-peering']),
+      'Azure: VNet peering tags both networking topics');
+    assertEqual(JSON.stringify(azureOnly('Enable Azure virtual network peering.')), JSON.stringify(['azure-vnet', 'azure-vnet-peering']),
+      'Azure: fully spelled Azure peering name is detected');
+    assertEqual(JSON.stringify(azureOnly('Associate a network security group.')), JSON.stringify(['azure-nsg']),
+      'Azure: full NSG name is detected');
+    assertEqual(JSON.stringify(azureOnly('Review NSGs and their rules.')), JSON.stringify(['azure-nsg']),
+      'Azure: plural NSG acronym is detected');
+
+    for (const text of ['AWS VPC peering connection', 'EC2 security group', 'a virtual network', 'subnet and route table', 'myvnet2 and nsgateway', '']) {
+      assertEqual(azureOnly(text).length, 0, 'Azure: no false positive for ' + JSON.stringify(text));
+    }
+    assert(Tax.detect('AWS VPC peering connection').includes('peering'),
+      'Azure: existing AWS peering ID still detected');
+    assert(Tax.detect('EC2 security group').includes('sg-nacl'),
+      'Azure: existing AWS security group ID still detected');
+    assert(!Tax.detect('network security group').includes('sg-nacl'),
+      'Azure: full NSG name does not also classify as AWS security group');
+    assert(Tax.detect('Compare a network security group with an EC2 security group.').includes('sg-nacl'),
+      'Azure: explicit AWS security group still recognized in mixed wording');
+
+    const weighted = Tax.detectWeighted({ question: 'Compare the two options.', correctAnswer: 'Use VNet peering.', yourAnswer: 'Use an NSG.' });
+    assert(weighted.apply.includes('azure-vnet-peering'), 'Azure: correct answer auto-applies peering');
+    assert(weighted.suggest.includes('azure-nsg'), 'Azure: wrong answer alone suggests NSG');
+    assert(!Tax.detectWeighted({ correctAnswer: 'network security group' }).apply.includes('sg-nacl'),
+      'Azure: weighted detector avoids the same AWS security group overlap');
+
+    for (const id of azureIds) {
+      assertEqual(Tax.get(id)?.category, 'networking', 'Azure: ' + id + ' is in the existing networking category');
+      assert(Tax.search('azure').some((t) => t.id === id), 'Azure: ' + id + ' is available in the manual topic picker');
+    }
+  }
+
+  // =====================================================================
   group('detectDiscriminator (adapters.js)');
   // =====================================================================
   {
