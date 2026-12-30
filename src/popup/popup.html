@@ -108,8 +108,11 @@
               Import JSON
               <input type="file" id="importFile" accept="application/json" hidden />
             </label>
+            <button class="btn" id="exportSummary">Export study summary (CSV)</button>
+            <p class="note">Topic counts only, without questions, answers, notes or links.
+              Not a backup. A question can count toward more than one topic.</p>
             <button class="btn danger" id="clear">Delete everything</button>
-            <p class="note" id="dataMsg"></p>
+            <p class="note" id="dataMsg" role="status"></p>
             <section id="hiddenBadges" hidden>
               <h2 class="minihead">Hidden badges</h2>
               <ul id="hiddenBadgeHosts"></ul>

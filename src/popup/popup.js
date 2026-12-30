@@ -1207,6 +1207,30 @@
     await load(); // clears the export nudge
   });
 
+  $('exportSummary').addEventListener('click', async () => {
+    const button = $('exportSummary');
+    button.disabled = true;
+    try {
+      // Read fresh records, but do not call exportJson() or load(): a summary
+      // is not a backup and must not change the export reminder or snapshots.
+      const csv = Store.topicSummaryCsv(await Store.getMisses(), Tax.TOPICS);
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cert-buddy-topic-summary-${new Date().toISOString().slice(0, 10)}.csv`;
+      try {
+        a.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
+      $('dataMsg').textContent = 'Study summary exported. Export JSON for a full backup.';
+    } catch (err) {
+      $('dataMsg').textContent = 'Could not export the study summary. Please try again.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $('toastUndo').addEventListener('click', async () => {
     if (!undoRecord) return;
     clearTimeout(undoTimer);

@@ -260,6 +260,51 @@
       'Imported 1 miss and 2 results, skipped 1.', 'the status names both imported counts');
   });
 
+  test('topic summary download is separate from a JSON backup', async () => {
+    await popup([miss('a', { notes: 'fictional private note', url: 'https://example.test/private' })],
+      'data', '', { lastExportAt: Date.now() - 1000 });
+    await settle();
+    // Add a miss after the popup loaded: export should read current storage.
+    await S.addMiss({ question: Q + ', extra fictional widget', topics: ['s3'] });
+    const before = JSON.stringify(await w.chrome.storage.local.get(null));
+    const button = d.getElementById('exportSummary');
+    button.focus();
+    assert(d.activeElement === button, 'CSV export is keyboard focusable');
+    const realClick = w.HTMLAnchorElement.prototype.click;
+    const realCreate = w.URL.createObjectURL;
+    const realRevoke = w.URL.revokeObjectURL;
+    let blob, filename;
+    try {
+      w.URL.createObjectURL = (file) => { blob = file; return 'blob:summary-test'; };
+      w.URL.revokeObjectURL = () => {};
+      w.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
+      button.click();
+      await until('CSV export', () => filename && blob && !button.disabled);
+      assert(/^cert-buddy-topic-summary-\d{4}-\d{2}-\d{2}\.csv$/.test(filename),
+        'summary downloads with its own CSV filename');
+      assertEqual(blob.type, 'text/csv;charset=utf-8', 'summary uses CSV MIME type');
+      assertEqual(await blob.text(), 'Topic,Unique missed questions,Missed attempts\r\n"EC2",1,1\r\n"S3",1,1\r\n',
+        'CSV includes fresh aggregate counts, no private data');
+      assertEqual(JSON.stringify(await w.chrome.storage.local.get(null)), before,
+        'summary changes neither records nor the JSON backup timestamp or snapshots');
+      assert(/Export JSON for a full backup/.test(d.getElementById('dataMsg').textContent),
+        'status distinguishes a summary from a backup');
+    } finally {
+      w.HTMLAnchorElement.prototype.click = realClick;
+      w.URL.createObjectURL = realCreate;
+      w.URL.revokeObjectURL = realRevoke;
+    }
+    const getMisses = S.getMisses;
+    try {
+      S.getMisses = async () => { throw new Error('fictional read failure'); };
+      button.click();
+      await until('export error', () => /Could not export/.test(d.getElementById('dataMsg').textContent));
+      assert(!button.disabled, 'a failed export reports an error and can be retried');
+    } finally {
+      S.getMisses = getMisses;
+    }
+  });
+
   test('d68922d: fields are named and focus is kept', async () => {
     await popup([miss('a')]);
     assertEqual(unnamed(d), [], 'every popup field has an accessible name');

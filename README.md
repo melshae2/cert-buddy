@@ -123,6 +123,12 @@ record, and your data.
   you after 10 unexported misses and then every 14 days. A daily snapshot
   inside storage guards against corruption, not deletion (there is no restore
   button for it yet).
+- **Study summary:** the **Data** tab also exports a CSV with topic labels,
+  unique missed-question counts and total missed attempts. Unknown or untagged
+  questions share a single bucket; questions tagged with multiple topics count
+  once per topic. The CSV excludes individual questions, answers, notes, URLs
+  and identifiers. It is not a restorable backup and does not reset the JSON
+  export reminder.
 - **Tip:** the export is plain JSON built to be analyzed. Give it to an AI
   assistant and ask which topics, question types, or confidence levels are
   costing you points. That's how I reviewed my sets.
