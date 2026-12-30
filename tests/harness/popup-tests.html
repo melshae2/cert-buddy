@@ -997,6 +997,28 @@
     }
   });
 
+  test('Expand icon button has an explicit accessible name and stays hidden in full view', async () => {
+    await popup([miss('a')]);
+    const expand = id('expand');
+    assertEqual(expand.getAttribute('type'), 'button', 'expand is an explicit button');
+    assertEqual(expand.getAttribute('aria-label'), 'Open dashboard in a new tab', 'expand has an explicit accessible name');
+    assertEqual(expand.textContent, '⤢', 'expand keeps the visible icon');
+    assertEqual(expand.getAttribute('title'), 'Open in a full tab', 'expand keeps the hover hint');
+    assert(!expand.hidden, 'expand is visible in popup view');
+
+    const opened = [];
+    let closed = 0;
+    w.chrome.tabs = { create: (opts) => { opened.push(opts.url); } };
+    w.chrome.runtime = { ...(w.chrome.runtime || {}), getURL: (p) => `chrome-extension://test/${p}` };
+    w.close = () => { closed++; };
+    expand.click();
+    assertEqual(opened, ['chrome-extension://test/src/popup/popup.html?view=full'], 'activating expand opens the full dashboard once');
+    assertEqual(closed, 1, 'activating expand closes the popup');
+
+    await popup([miss('a')], 'recent', '&view=full');
+    assert(id('expand').hidden, 'expand stays hidden in the expanded view');
+  });
+
   test('delete everything: nothing at all stays in storage', async () => {
     await popup([miss('a')], 'data');
     await w.chrome.storage.local.set({ 'something.older': 1 });
