@@ -23,6 +23,8 @@
   let memorizedFps = new Set();
   const UNTAGGED = Symbol('untagged');
   let topicFilter = null;
+  const RECENT_BATCH = 200;
+  let recentLimit = RECENT_BATCH;
 
   // Undo-delete: the most recently deleted record, kept only in memory. If
   // the popup closes before Undo is clicked, this is simply lost and the
@@ -132,7 +134,7 @@
     renderWeak();
     renderReasons();
     renderDiscList();
-    renderRecent();
+    renderRecent(recentLimit);
     renderInsights();
     renderHiddenBadges(hiddenHosts);
 
@@ -874,7 +876,9 @@
     }
   }
 
-  function renderRecent() {
+  // Filter changes start over. Data refreshes keep the range already opened.
+  function renderRecent(limit = RECENT_BATCH) {
+    recentLimit = limit;
     const el = $('recentList');
     const q = $('search').value.trim().toLowerCase();
 
@@ -894,15 +898,31 @@
       );
     }
 
+    const more = $('recentMore');
+    function appendBatch(start) {
+      const end = Math.min(recentLimit, rows.length);
+      for (const m of rows.slice(start, end)) el.appendChild(renderCard(m));
+      $('recentCount').textContent = `Showing ${end} of ${rows.length}`;
+      more.hidden = end === rows.length;
+    }
+
+    el.replaceChildren();
+    appendBatch(0);
     if (!rows.length) {
       el.innerHTML = `<div class="empty">${
         misses.length ? 'Nothing matches that filter.' : 'No misses logged yet.'
       }</div>`;
-      return;
     }
 
-    el.innerHTML = '';
-    for (const m of rows.slice(0, 200)) el.appendChild(renderCard(m));
+    more.onclick = () => {
+      const start = recentLimit;
+      if (start >= rows.length) return;
+      recentLimit += RECENT_BATCH;
+      appendBatch(start);
+      const first = el.children[start];
+      first.tabIndex = -1;
+      first.focus();
+    };
   }
 
   function renderCard(m) {
@@ -1175,7 +1195,7 @@
     });
   });
 
-  $('search').addEventListener('input', renderRecent);
+  $('search').addEventListener('input', () => renderRecent());
 
   $('clearFilter').addEventListener('click', () => {
     topicFilter = null;
