@@ -88,7 +88,8 @@ to do. Keyboard shortcuts:
 form a session, and the debrief card shows that session clustered by topic
 with your notes underneath. Review cluster by cluster, not question by
 question. The tabs below hold your weak areas, a searchable list of every
-record, and your data.
+record, and your data. In **Weak areas**, select a topic, or a reason under
+**Why you miss them**, to see only those questions in **Recent**.
 
 ## Your data
 

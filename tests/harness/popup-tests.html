@@ -227,6 +227,81 @@
     assert(d.querySelector('#recentList .empty'), 'no matches still shows the empty state');
   });
 
+  // Two reasons and one record without a reason. 'd' still needs review, so the debrief card shows.
+  const withReasons = () => [
+    miss('a', { reason: 'misread' }),
+    miss('b', { reason: 'misread', topics: ['s3'] }),
+    miss('c', { reason: 'no-recall', topics: ['s3'] }),
+    miss('d', { triaged: false })
+  ];
+  const listed = () => [...d.querySelectorAll('#recentList .card')].map((c) => c.dataset.id).sort();
+  const searchFor = (value) => {
+    id('search').value = value;
+    id('search').dispatchEvent(new w.Event('input', { bubbles: true }));
+  };
+  const barNamed = (list, name) => [...d.querySelectorAll(`#${list} .bar`)]
+    .find((b) => b.querySelector('.name').textContent === name);
+  const openReason = (name) => {
+    d.querySelector('[data-tab="weak"]').click();
+    id('reasonDetails').open = true;
+    const bar = barNamed('reasonList', name);
+    bar.focus();
+    bar.click();
+    return bar;
+  };
+
+  test('#32: a reason bar opens exactly the records it counted', async () => {
+    await popup(withReasons(), 'weak');
+    const bars = [...d.querySelectorAll('#reasonList .bar')];
+    assertEqual(bars.map((b) => [b.querySelector('.name').textContent, b.querySelector('.count').textContent]),
+      [['Misread it', '2'], ["Knew it, couldn't recall", '1']], 'two reasons are counted, the unclassified record is not');
+    id('reasonDetails').open = true;
+    for (const b of bars) {
+      b.focus();
+      assert(b.matches('button:enabled') && d.activeElement === b, 'the bar is a button that takes keyboard focus');
+    }
+
+    for (const [name, records] of [['Misread it', ['a', 'b']], ["Knew it, couldn't recall", ['c']]]) {
+      searchFor('text left over from an earlier search');
+      const n = openReason(name).querySelector('.count').textContent;
+      assert(shown(id('tab-recent')) && d.querySelector('[data-tab="recent"]').getAttribute('aria-selected') === 'true',
+        `${name}: Recent opens`);
+      assertEqual(listed(), records, `${name}: only records with that reason are listed`);
+      assertEqual([String(listed().length), id('recentCount').textContent], [n, `Showing ${n} of ${n}`],
+        `${name}: the list count matches the bar before searching`);
+      assertEqual([shown(id('filterbar')), id('filterLabel').textContent], [true, name], `${name}: the active filter is named`);
+      assert(d.activeElement === id('clearFilter') &&
+        id(d.activeElement.getAttribute('aria-describedby')).textContent === name,
+        `${name}: focus moves to the clear button, which is described by the filter`);
+    }
+  });
+
+  test('#32: a reason filter can be searched, cleared and replaced', async () => {
+    await popup(withReasons(), 'weak');
+    openReason('Misread it');
+    searchFor('number b');
+    assertEqual(listed(), ['b'], 'search narrows the filtered records');
+    searchFor('number c');
+    assertEqual(listed(), [], 'search does not reach records with another reason');
+    d.querySelector('[data-tab="data"]').click();
+    d.querySelector('[data-tab="recent"]').click();
+    assertEqual([id('filterLabel').textContent, shown(id('filterbar'))], ['Misread it', true], 'the filter survives a tab change');
+    searchFor('');
+    id('clearFilter').focus();
+    id('clearFilter').click();
+    assertEqual(listed(), ['a', 'b', 'c', 'd'], 'clear brings every record back');
+    assert(!shown(id('filterbar')) && d.activeElement === id('search'), 'the filter bar closes and focus moves to search');
+
+    openReason('Misread it');
+    d.querySelector('[data-tab="weak"]').click();
+    barNamed('weakList', 'S3').click();
+    assertEqual([listed(), id('filterLabel').textContent], [['b', 'c'], 'S3'], 'a topic replaces the reason');
+    openReason('Misread it');
+    assertEqual([listed(), id('filterLabel').textContent], [['a', 'b'], 'Misread it'], 'a reason replaces the topic');
+    d.querySelector('#debriefCard [data-act="triage"][data-id="d"]').click();
+    assert(d.querySelector('#recentList .editing') && !shown(id('filterbar')), 'triage still opens a record the filter had hidden');
+  });
+
   test('Popup tabs announce selection and support arrow, Home and End keys', async () => {
     await popup([miss('a')], null);
     const tabs = [...d.querySelectorAll('[role="tablist"] [role="tab"]')];
