@@ -234,6 +234,75 @@
     checkSelected(0);
   });
 
+  test('Data shows local usage and warns near capacity without changing records', async () => {
+    await popup([miss('a')], null);
+    const local = w.chrome.storage.local;
+    const data = d.querySelector('[data-tab="data"]');
+    const usage = () => id('storageUsage').textContent;
+    const before = await stored();
+    data.click();
+    await until('low usage', () => usage().includes('of 10 MiB'));
+    assert(usage().includes('<1%') && !usage().includes('nearly full'), 'small amounts are not reported as zero');
+
+    local.getBytesInUse = async () => 0;
+    data.click();
+    await until('zero usage', () => usage().includes('0 B of 10 MiB'));
+    assert(usage().includes('(0%)'), 'zero bytes is a valid measurement');
+
+    const at90 = 9 * 1024 * 1024; // exactly 90% of the mock's 10 MiB quota
+    local.getBytesInUse = async () => at90 - 1;
+    data.click();
+    await until('just below 90%', () => usage().includes('89%'));
+    assert(!usage().includes('nearly full'), 'no warning one byte below 90%');
+
+    let finish;
+    local.getBytesInUse = () => new Promise((resolve) => { finish = resolve; });
+    data.click();
+    local.getBytesInUse = async (keys) => keys === null ? at90 : 0;
+    data.click();
+    await until('near capacity', () => usage().includes('9 MiB of 10 MiB'));
+    assert(usage().includes('90%') && usage().includes('nearly full'), 'warning starts at exactly 90%');
+    finish(0);
+    await settle();
+    assert(usage().includes('90%') && usage().includes('nearly full'), 'a late result cannot erase the warning');
+    local.getBytesInUse = async () => local.QUOTA_BYTES;
+    data.click();
+    await until('full storage', () => usage().includes('100%'));
+    assert(usage().includes('Storage is full'), 'full storage is distinct from nearly full');
+    assertEqual(await stored(), before, 'measuring does not change saved misses');
+
+    local.QUOTA_BYTES = undefined;
+    local.getBytesInUse = async () => 512;
+    data.click();
+    await until('usage without a quota', () => usage().includes('512 B'));
+    assert(!usage().includes('%'), 'no invented percentage when the limit is unknown');
+  });
+
+  test('Data keeps JSON export usable when measurement is missing or fails', async () => {
+    await popup([miss('a')], null);
+    const local = w.chrome.storage.local;
+    const data = d.querySelector('[data-tab="data"]');
+    for (const measure of [undefined, async () => -1, async () => { throw new Error('unavailable'); }]) {
+      local.getBytesInUse = measure;
+      data.click();
+      await until('usage fallback', () => id('storageUsage').textContent.includes('unavailable'));
+      assert(shown(id('export')) && !id('export').disabled, 'JSON export remains available');
+    }
+    const original = w.HTMLAnchorElement.prototype.click;
+    let filename;
+    try {
+      w.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
+      id('export').focus();
+      assert(d.activeElement === id('export'), 'export is keyboard focusable');
+      id('export').click();
+      await until('backup download', () => filename);
+      assert(filename.endsWith('.json'), 'JSON backup still downloads after measurement fails');
+      assert(!toastText(), 'a failed measurement does not report a failed save');
+    } finally {
+      w.HTMLAnchorElement.prototype.click = original;
+    }
+  });
+
   test('Hidden badge settings are available before saving a miss', async () => {
     await popup([], null, '', { hiddenHosts: ['first.example.test', 'second.example.test'] });
     const section = d.getElementById('hiddenBadges');

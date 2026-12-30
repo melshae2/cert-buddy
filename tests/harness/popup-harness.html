@@ -17,7 +17,7 @@
 <div id="harnessBar">popup-harness: loading&hellip;</div>
 <div id="popup-mount">(loading real popup.html markup&hellip;)</div>
 
-<script src="mock-chrome.js?v=2101"></script>
+<script src="mock-chrome.js?v=2102"></script>
 <script>
 /**
  * Assembles the real popup UI (markup from src/popup/popup.html, styles
@@ -99,7 +99,7 @@
     // <script> tags (their src paths are relative to src/popup/ and would
     // 404 mounted here anyway — the loader below re-adds the same four
     // scripts with correct ../../ paths and cache-busting query params).
-    const res = await fetch('../../src/popup/popup.html');
+    const res = await fetch('../../src/popup/popup.html?v=2102');
     if (!res.ok) throw new Error('fetch popup.html failed: ' + res.status);
     const html = await res.text();
     const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
@@ -124,7 +124,7 @@
       '../../src/lib/store.js?v=2101',
       '../../src/lib/taxonomy.js?v=2101',
       '../../src/lib/theme.js?v=2101',
-      '../../src/popup/popup.js?v=2101'
+      '../../src/popup/popup.js?v=2102'
     ];
     for (const src of scripts) {
       await loadScriptSequential(src);
