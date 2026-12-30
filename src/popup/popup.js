@@ -22,7 +22,9 @@
   // each one re-deriving it from `outcomes`.
   let memorizedFps = new Set();
   const UNTAGGED = Symbol('untagged');
+  // Recent shows one topic or one reason at a time. Set both in filterRecent().
   let topicFilter = null;
+  let reasonFilter = null;
   const RECENT_BATCH = 200;
   let recentLimit = RECENT_BATCH;
 
@@ -362,11 +364,7 @@
         <div class="cat">${esc(Tax.CATEGORY_LABELS[catId] || '')}${
           repeats ? ` · ${questions} question${questions > 1 ? 's' : ''}, ${weight} misses` : ''
         }</div>`;
-      btn.addEventListener('click', () => {
-        topicFilter = topic;
-        switchTab('recent');
-        renderRecent();
-      });
+      btn.addEventListener('click', () => filterRecent({ topic }));
       el.appendChild(btn);
     });
 
@@ -388,10 +386,8 @@
       review.className = 'show-more';
       review.textContent = 'Review untagged questions (' + untagged + ')';
       review.addEventListener('click', () => {
-        topicFilter = UNTAGGED;
         $('search').value = '';
-        switchTab('recent');
-        renderRecent();
+        filterRecent({ topic: UNTAGGED });
         $('clearFilter').focus();
       });
       el.appendChild(review);
@@ -414,15 +410,22 @@
     el.innerHTML = ranked
       .map(
         ([id, count]) => `
-      <div class="bar" style="cursor:default">
+      <button type="button" class="bar" data-reason="${esc(id)}">
         <div class="fill" style="width:${Math.round((count / max) * 100)}%"></div>
         <div class="row">
           <span class="name">${esc(Tax.reasonLabel(id))}</span>
           <span class="count">${count}</span>
         </div>
-      </div>`
+      </button>`
       )
       .join('');
+    for (const btn of el.querySelectorAll('.bar')) {
+      btn.addEventListener('click', () => {
+        $('search').value = ''; // so the list opens with every record the bar counted
+        filterRecent({ reason: btn.dataset.reason });
+        $('clearFilter').focus(); // this bar is hidden now
+      });
+    }
   }
 
   /** Ranked counts of which stem discriminator each miss turned on. */
@@ -805,10 +808,8 @@
   /** Jump to a card in the Recent tab and open its inline editor — the
    *  debrief's [triage] action. */
   function openInlineEditorFor(id) {
-    switchTab('recent');
-    topicFilter = null;
     $('search').value = '';
-    renderRecent();
+    filterRecent();
     const card = [...document.querySelectorAll('#recentList .card')].find((c) => c.dataset.id === id);
     if (!card) return;
     card.scrollIntoView({ block: 'center' });
@@ -898,11 +899,7 @@
     el.hidden = false;
 
     for (const btn of el.querySelectorAll('.focus-topic')) {
-      btn.addEventListener('click', () => {
-        topicFilter = btn.dataset.topic;
-        switchTab('recent');
-        renderRecent();
-      });
+      btn.addEventListener('click', () => filterRecent({ topic: btn.dataset.topic }));
     }
     for (const btn of el.querySelectorAll('[data-act="right"]')) {
       btn.addEventListener('click', async (e) => {
@@ -913,6 +910,14 @@
     }
   }
 
+  /** Open Recent on one topic, one reason, or everything. Replaces any earlier filter. */
+  function filterRecent({ topic = null, reason = null } = {}) {
+    topicFilter = topic;
+    reasonFilter = reason;
+    switchTab('recent');
+    renderRecent();
+  }
+
   // Filter changes start over. Data refreshes keep the range already opened.
   function renderRecent(limit = RECENT_BATCH) {
     recentLimit = limit;
@@ -921,12 +926,14 @@
     $('clearSearch').hidden = !query;
     const q = query.trim().toLowerCase();
 
-    $('filterbar').hidden = !topicFilter;
+    $('filterbar').hidden = !topicFilter && !reasonFilter;
     if (topicFilter) $('filterLabel').textContent = topicFilter === UNTAGGED ? 'Untagged' : Tax.label(topicFilter);
+    else if (reasonFilter) $('filterLabel').textContent = Tax.reasonLabel(reasonFilter);
 
     let rows = misses;
     if (topicFilter === UNTAGGED) rows = rows.filter(Store.isUntagged);
     else if (topicFilter) rows = rows.filter((m) => (m.topics || []).includes(topicFilter));
+    else if (reasonFilter) rows = rows.filter((m) => m.reason === reasonFilter);
     if (q) {
       rows = rows.filter((m) =>
         [m.question, m.yourAnswer, m.correctAnswer, m.notes, m.exam,
@@ -1276,8 +1283,8 @@
   });
 
   $('clearFilter').addEventListener('click', () => {
-    topicFilter = null;
-    renderRecent();
+    filterRecent();
+    $('search').focus(); // the clear button is hidden now
   });
 
   $('expand').addEventListener('click', () => {
