@@ -901,6 +901,32 @@
     assertEqual(res.added, 1, 'importJson only adds entries that are records');
     assertEqual(JSON.stringify((await Store.getMisses()).map((m) => m.topics)), '[[]]', 'imported bad topics are cleaned');
   }
+  group('previewImport matches importJson and writes nothing');
+  {
+    const local = { id: 'local', ts: 1000, question: q(1), notes: 'Local note' };
+    resetMem({ version: 2, misses: [local], outcomes: [{ id: 'o1', fp: 'fp-saved', ts: 1000, correct: true }] });
+    const json = JSON.stringify({
+      misses: [{ ...local, notes: 'Other note' }, { id: 'new', ts: 2000, question: q(2) },
+        { id: 'new-again', ts: 3000, question: q(2) }, null],
+      outcomes: [{ fp: 'fp-saved', ts: 1000, correct: true }, { fp: 'fp-new', ts: 2000, correct: false }]
+    });
+    const before = JSON.stringify(await chrome.storage.local.get(null));
+    const preview = await Store.previewImport(json);
+    assertEqual(JSON.stringify(preview), '{"added":1,"merged":2,"skipped":1,"outcomesAdded":1,"outcomesSkipped":1}',
+      'the preview counts new, merged and skipped records');
+    assertEqual(JSON.stringify(await chrome.storage.local.get(null)), before, 'the preview leaves storage unchanged');
+    assertEqual(JSON.stringify(await Store.importJson(json)), JSON.stringify(preview), 'the import then does what the preview said');
+
+    for (const bad of ['', '{"misses": [invented', 'null', '[]', '{"misses": {}}']) {
+      const errors = [];
+      for (const fn of ['previewImport', 'importJson']) {
+        try { await Store[fn](bad); errors.push('accepted'); } catch (e) { errors.push(e.message); }
+      }
+      assert(errors[0] === errors[1] && /^Not a /.test(errors[0]) && !errors[0].includes('invented'),
+        `both refuse ${JSON.stringify(bad)} for the same reason, without quoting it`);
+    }
+  }
+
     // Verify duplicate imports preserve history and notes.
   group('import merges duplicate questions by fingerprint');
   {

@@ -418,6 +418,94 @@
     return merged;
   }
 
+  /**
+   * Parse and check a backup. The preview and the import both start here, so
+   * they accept the same files. JSON.parse quotes the text it failed on, which
+   * could be question text, so its message is replaced.
+   */
+  function parseBackup(text) {
+    let incoming;
+    try {
+      incoming = JSON.parse(text);
+    } catch (e) {
+      throw new Error('Not a valid JSON file.');
+    }
+    if (!incoming || !Array.isArray(incoming.misses)) {
+      throw new Error('Not a Cert Buddy export (no "misses" array).');
+    }
+    return incoming;
+  }
+
+  /** Merge a parsed backup into `db` in memory and count what changed. */
+  function mergeBackup(db, incoming) {
+    let added = 0;
+    let merged = 0;
+
+    for (const m of incoming.misses) {
+      if (!isRecord(m) || Array.isArray(m)) continue;
+
+      // Normalize older records before matching.
+      const record = normalizeMiss(m);
+
+      // Match by ID first, then by fingerprint.
+      let index = record.id
+        ? db.misses.findIndex((x) => x.id === record.id)
+        : -1;
+
+      if (index === -1 && record.fp) {
+        index = db.misses.findIndex((x) => x.fp === record.fp);
+      }
+
+      if (index !== -1) {
+        const existing = db.misses[index];
+
+        // Preserve identical records without rewriting their history.
+        if (JSON.stringify(existing) === JSON.stringify(record)) {
+          continue;
+        }
+
+        const combined = mergeImportedMiss(existing, record);
+
+        // Skip imports that do not change the record.
+        if (JSON.stringify(existing) === JSON.stringify(combined)) {
+          continue;
+        }
+
+        db.misses[index] = combined;
+        merged++;
+      } else {
+        // Preserve the history of newly imported records.
+        db.misses.push({
+          ...record,
+          id: record.id || newId()
+        });
+
+        added++;
+      }
+    }
+
+    db.misses.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+    const incomingOutcomes = Array.isArray(incoming.outcomes) ? incoming.outcomes : [];
+    const seenFp = new Set(db.outcomes.map((o) => o.fp));
+    let outcomesAdded = 0;
+
+    for (const o of incomingOutcomes) {
+      if (!o || !o.fp || seenFp.has(o.fp)) continue;
+      db.outcomes.push({ ...o, id: o.id || newId() });
+      seenFp.add(o.fp);
+      outcomesAdded++;
+    }
+
+    return {
+      added,
+      merged,
+      skipped: incoming.misses.length - added - merged,
+      outcomesAdded,
+      outcomesSkipped: incomingOutcomes.length - outcomesAdded
+    };
+  }
+
   async function read() {
     const bag = await chrome.storage.local.get(KEY);
     const db = bag[KEY];
@@ -1421,86 +1509,25 @@
     },
 
     /**
+     * What importJson would do with this backup right now, as counts only.
+     * Runs the same merge on a fresh copy and never writes it.
+     */
+    async previewImport(text) {
+      const incoming = parseBackup(text);
+      return mergeBackup(await read(), incoming);
+    },
+
+    /**
      * Merge imported misses by ID or fingerprint.
      * Preserve history and notes without duplicating records.
      * Older exports without outcomes are still supported.
      */
     async importJson(text) {
-      const incoming = JSON.parse(text);
-
-      if (!incoming || !Array.isArray(incoming.misses)) {
-        throw new Error('Not a Cert Buddy export (no "misses" array).');
-      }
-
+      const incoming = parseBackup(text);
       const db = await read();
-      let added = 0;
-      let merged = 0;
-
-      for (const m of incoming.misses) {
-        if (!isRecord(m) || Array.isArray(m)) continue;
-
-        // Normalize older records before matching.
-        const record = normalizeMiss(m);
-
-        // Match by ID first, then by fingerprint.
-        let index = record.id
-          ? db.misses.findIndex((x) => x.id === record.id)
-          : -1;
-
-        if (index === -1 && record.fp) {
-          index = db.misses.findIndex((x) => x.fp === record.fp);
-        }
-
-        if (index !== -1) {
-          const existing = db.misses[index];
-
-          // Preserve identical records without rewriting their history.
-          if (JSON.stringify(existing) === JSON.stringify(record)) {
-            continue;
-          }
-
-          const combined = mergeImportedMiss(existing, record);
-
-          // Skip imports that do not change the record.
-          if (JSON.stringify(existing) === JSON.stringify(combined)) {
-            continue;
-          }
-
-          db.misses[index] = combined;
-          merged++;
-        } else {
-          // Preserve the history of newly imported records.
-          db.misses.push({
-            ...record,
-            id: record.id || newId()
-          });
-
-          added++;
-        }
-      }
-
-      db.misses.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-
-      const incomingOutcomes = Array.isArray(incoming.outcomes) ? incoming.outcomes : [];
-      const seenFp = new Set(db.outcomes.map((o) => o.fp));
-      let outcomesAdded = 0;
-
-      for (const o of incomingOutcomes) {
-        if (!o || !o.fp || seenFp.has(o.fp)) continue;
-        db.outcomes.push({ ...o, id: o.id || newId() });
-        seenFp.add(o.fp);
-        outcomesAdded++;
-      }
-
+      const counts = mergeBackup(db, incoming);
       await write(db);
-
-      return {
-        added,
-        merged,
-        skipped: incoming.misses.length - added - merged,
-        outcomesAdded,
-        outcomesSkipped: incomingOutcomes.length - outcomesAdded
-      };
+      return counts;
     },
     /** Everything the extension has stored, the agreement included. */
     async clearAll() {

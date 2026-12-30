@@ -1315,26 +1315,84 @@
     $('importFile').click();
   });
 
+  // Choosing a file only previews it. The text waits here for Import or Cancel.
+  let pendingImport = null;
+  let importRun = 0; // a slow read of an earlier file must not replace a later one
+
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  function closeImportPreview() {
+    importRun++;
+    pendingImport = null;
+    $('importPreview').hidden = true;
+  }
+
+  /** Counts only: nothing from inside the records is ever shown. */
+  function showImportPreview(fileName, { added, merged, skipped, outcomesAdded, outcomesSkipped }) {
+    const misses = count(added + merged + skipped, 'miss', 'misses');
+    const results = count(outcomesAdded + outcomesSkipped, 'result', 'results');
+    $('importSummary').textContent = `${fileName} has ${misses} and ${results}. Nothing has been changed yet.`;
+    $('importCounts').replaceChildren(...[
+      `${count(added, 'miss', 'misses')} to add`,
+      `${count(merged, 'miss', 'misses')} to merge with a matching one`,
+      `${count(outcomesAdded, 'result', 'results')} to add`,
+      `${count(skipped + outcomesSkipped, 'record', 'records')} to skip (already saved or not usable)`
+    ].map((text) => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    }));
+    $('importPreview').hidden = false;
+    $('importTitle').focus();
+    $('importPreview').scrollIntoView({ block: 'nearest' }); // the buttons too
+  }
+
   $('importFile').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    e.target.value = ''; // so the same file can be chosen again
+    closeImportPreview();
+    $('dataMsg').textContent = '';
+    const run = importRun;
     try {
-      const { added, merged, skipped, outcomesAdded } = await Store.importJson(await file.text());
-      const misses = `${added} miss${added === 1 ? '' : 'es'}`;
-      const results = `${outcomesAdded} result${outcomesAdded === 1 ? '' : 's'}`;
-      $('dataMsg').textContent = `Imported ${misses} and ${results}${
+      const text = await file.text();
+      const counts = await Store.previewImport(text);
+      if (run !== importRun) return;
+      pendingImport = text;
+      showImportPreview(file.name, counts);
+    } catch (err) {
+      if (run !== importRun) return;
+      $('dataMsg').textContent = `Can't import this file: ${err.message} Nothing was changed. ` +
+        'Choose Import JSON again and pick a file saved with Export JSON.';
+    }
+  });
+
+  $('importCancel').addEventListener('click', () => {
+    closeImportPreview();
+    $('dataMsg').textContent = 'Import canceled. Nothing was changed.';
+    $('importBtn').focus();
+  });
+
+  $('importConfirm').addEventListener('click', async () => {
+    const text = pendingImport;
+    if (text === null) return;
+    closeImportPreview();
+    $('importBtn').focus();
+    try {
+      const { added, merged, skipped, outcomesAdded } = await Store.importJson(text);
+      $('dataMsg').textContent = `Imported ${count(added, 'miss', 'misses')} and ${
+        count(outcomesAdded, 'result', 'results')}${
         merged ? `, merged ${merged}` : ''
       }${skipped ? `, skipped ${skipped}` : ''}.`;
       await load();
     } catch (err) {
       $('dataMsg').textContent = `Import failed: ${err.message}`;
-    } finally {
-      e.target.value = '';
     }
   });
 
   $('clear').addEventListener('click', async () => {
     if (!confirm('Delete everything? Every record, the answer log, daily copies, settings and your agreement are removed. This cannot be undone — export first.')) return;
+    closeImportPreview(); // its counts no longer hold
     await Store.clearAll();
     readingNotice = false;
     $('dataMsg').textContent = 'All data deleted.';

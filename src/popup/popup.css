@@ -615,6 +615,17 @@ main { padding: 12px 14px 18px; }
 .consent p { margin: 0 0 8px; }
 .consent-actions { display: flex; gap: 8px; }
 .consent-actions .btn { flex: 1 1 0; margin: 0; }
+
+/* --- import preview --- */
+.import-preview {
+  margin-bottom: 8px; padding: 12px 13px; border-radius: var(--radius);
+  background: var(--raised); border: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.import-preview[hidden] { display: none; }
+.import-preview h2 { margin: 0 0 8px; font-size: 14px; }
+.import-preview p { margin: 0 0 8px; }
+.import-preview ul { margin: 0 0 10px; padding-left: 18px; font-variant-numeric: tabular-nums; }
+
 .saving-row { margin: 0 14px 10px; font-size: 11.5px; color: var(--muted); }
 .saving-row[hidden] { display: none; }
 

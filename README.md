@@ -122,7 +122,8 @@ record, and your data.
   data deletes everything. Export JSON from the **Data** tab; the popup reminds
   you after 10 unexported misses and then every 14 days. A daily snapshot
   inside storage guards against corruption, not deletion (there is no restore
-  button for it yet).
+  button for it yet). **Import JSON** first shows how many records a backup
+  would add, merge or skip; nothing changes until you confirm.
 - **Study summary:** the **Data** tab also exports a CSV with topic labels,
   unique missed-question counts and total missed attempts. Unknown or untagged
   questions share a single bucket; questions tagged with multiple topics count

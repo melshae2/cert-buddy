@@ -111,6 +111,15 @@
               Import JSON
               <input type="file" id="importFile" accept="application/json" hidden />
             </label>
+            <section class="import-preview" id="importPreview" aria-labelledby="importTitle" hidden>
+              <h2 id="importTitle" tabindex="-1" aria-describedby="importSummary importCounts">Import this backup?</h2>
+              <p id="importSummary"></p>
+              <ul id="importCounts"></ul>
+              <div class="consent-actions">
+                <button type="button" class="btn" id="importCancel">Cancel</button>
+                <button type="button" class="btn" id="importConfirm">Import</button>
+              </div>
+            </section>
             <button class="btn" id="exportSummary">Export study summary (CSV)</button>
             <p class="note">Topic counts only, without questions, answers, notes or links.
               Not a backup. A question can count toward more than one topic.</p>

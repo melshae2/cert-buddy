@@ -407,10 +407,24 @@
     assertEqual(opened, 2, 'Enter and Space each open the file chooser');
   });
 
+  // Choose an invented backup, as the file picker would.
+  function chooseBackup(content, name = 'practice.json') {
+    const text = typeof content === 'string' ? content : JSON.stringify(content);
+    const transfer = new w.DataTransfer();
+    transfer.items.add(new w.File([text], name, { type: 'application/json' }));
+    const input = d.getElementById('importFile');
+    input.files = transfer.files;
+    input.dispatchEvent(new w.Event('change'));
+  }
+  const preview = () => d.getElementById('importPreview');
+  const previewShown = () => until('the import preview', () => !preview().hidden);
+  const previewCounts = () => [...d.querySelectorAll('#importCounts li')].map((li) => li.textContent);
+  const dataMsg = () => d.getElementById('dataMsg').textContent;
+  const storage = async () => JSON.stringify(await w.chrome.storage.local.get(null));
+
   test('import reports the misses and results it added', async () => {
     const saved = miss('already-saved');
     await popup([saved], 'data');
-    const input = d.getElementById('importFile');
     const imported = {
       misses: [saved, miss('new-miss')],
       outcomes: [
@@ -418,13 +432,116 @@
         { fp: 'practice-b', ts: Date.now(), exam: 'INV-C01', correct: false }
       ]
     };
-    const transfer = new w.DataTransfer();
-    transfer.items.add(new w.File([JSON.stringify(imported)], 'practice.json', { type: 'application/json' }));
-    input.files = transfer.files;
-    input.dispatchEvent(new w.Event('change'));
-    await until('the import status', () => d.getElementById('dataMsg').textContent);
-    assertEqual(d.getElementById('dataMsg').textContent,
-      'Imported 1 miss and 2 results, skipped 1.', 'the status names both imported counts');
+    chooseBackup(imported);
+    await previewShown();
+    d.getElementById('importConfirm').click();
+    await until('the import status', dataMsg);
+    assertEqual(dataMsg(), 'Imported 1 miss and 2 results, skipped 1.', 'the status names both imported counts');
+  });
+
+  test('#33: a backup is previewed as counts, and Cancel leaves storage unchanged', async () => {
+    const saved = miss('already-saved');
+    await popup([saved, miss('older', { notes: 'local note' })], 'data');
+    await settle();
+    const before = await storage();
+    chooseBackup({
+      misses: [saved, miss('older', { notes: 'backup note' }), miss('new-miss', { notes: 'invented private note' }), null],
+      outcomes: [{ fp: 'practice-a', ts: Date.now(), exam: 'INV-C01', correct: true }]
+    });
+    await previewShown();
+    assertEqual(d.getElementById('importSummary').textContent,
+      'practice.json has 4 misses and 1 result. Nothing has been changed yet.', 'it names the file and its totals');
+    assertEqual(previewCounts(), ['1 miss to add', '1 miss to merge with a matching one', '1 result to add',
+      '2 records to skip (already saved or not usable)'], 'it counts what would be added, merged and skipped');
+    assert(!/widget|note|INV-C01/.test(preview().textContent), 'no question, answer, note or exam is shown');
+    assertEqual(d.activeElement.id, 'importTitle', 'focus moves to the preview');
+    const bottom = d.getElementById('importConfirm').getBoundingClientRect().bottom;
+    assert(bottom <= w.innerHeight, 'the buttons are scrolled into view');
+    assert(d.documentElement.scrollWidth <= 400, 'the preview does not scroll the popup sideways');
+    assertEqual(await storage(), before, 'previewing writes nothing');
+
+    d.getElementById('importCancel').click();
+    await settle();
+    assertEqual(await storage(), before, 'Cancel leaves storage exactly as it was');
+    assert(preview().hidden && d.activeElement.id === 'importBtn', 'Cancel closes the preview and returns focus');
+    assertEqual(dataMsg(), 'Import canceled. Nothing was changed.', 'Cancel says nothing changed');
+    d.getElementById('importConfirm').click();
+    await settle();
+    assertEqual(await storage(), before, 'a canceled backup cannot be confirmed afterwards');
+  });
+
+  test('#33: malformed files are refused with a way to retry', async () => {
+    await popup([miss('a')], 'data');
+    await settle();
+    const before = await storage();
+    for (const [what, content, reason] of [
+      ['broken JSON', '{"misses": [{"question": invented secret widget', /Not a valid JSON file/],
+      ['an empty file', '', /Not a valid JSON file/],
+      ['JSON without misses', { outcomes: [] }, /no "misses" array/],
+      ['null', 'null', /no "misses" array/]
+    ]) {
+      chooseBackup({ misses: [miss('good')] });
+      await previewShown();
+      chooseBackup(content);
+      await until('the error for ' + what, dataMsg);
+      assert(reason.test(dataMsg()), `${what}: the message says what is wrong`);
+      assert(/Nothing was changed\. Choose Import JSON again/.test(dataMsg()), `${what}: the message says how to retry`);
+      assert(!/secret/.test(dataMsg()), `${what}: the message does not quote the file`);
+      assert(preview().hidden, `${what}: the earlier preview is gone`);
+      d.getElementById('importConfirm').click();
+      await settle();
+      assertEqual(await storage(), before, `${what}: storage is unchanged`);
+    }
+    chooseBackup({ misses: [miss('good')] });
+    await previewShown();
+    assertEqual(dataMsg(), '', 'choosing a good file afterwards clears the error');
+  });
+
+  test('#33: only Import merges, and repeating the import adds nothing', async () => {
+    await popup([miss('a')], 'data');
+    const backup = { misses: [miss('b'), miss('c')], outcomes: [{ fp: 'practice-a', ts: 1000, correct: true }] };
+    chooseBackup(backup);
+    await previewShown();
+    assertEqual((await stored()).map((m) => m.id), ['a'], 'nothing is merged before Import');
+    d.getElementById('importConfirm').click();
+    d.getElementById('importConfirm').click(); // a double click must not import twice
+    await until('the import', () => /^Imported/.test(dataMsg()));
+    await settle();
+    assertEqual(dataMsg(), 'Imported 2 misses and 1 result.', 'Import merges the previewed backup once');
+    assertEqual((await stored()).map((m) => m.id).sort(), ['a', 'b', 'c'], 'the new misses are stored');
+    assertEqual(d.getElementById('statTotal').textContent, '3', 'the popup shows the new total');
+    assert(preview().hidden && d.activeElement.id === 'importBtn', 'the preview closes and focus returns');
+
+    const after = JSON.stringify([await stored(), (await S.getAll()).outcomes]);
+    chooseBackup(backup);
+    await previewShown();
+    assertEqual(previewCounts(), ['0 misses to add', '0 misses to merge with a matching one', '0 results to add',
+      '3 records to skip (already saved or not usable)'], 'the preview shows that everything is already saved');
+    d.getElementById('importConfirm').click();
+    await until('the repeat import', dataMsg);
+    assertEqual(dataMsg(), 'Imported 0 misses and 0 results, skipped 2.', 'the repeat reports nothing new');
+    assertEqual(JSON.stringify([await stored(), (await S.getAll()).outcomes]), after, 'the repeat changes no records');
+  });
+
+  test('#33: a slow earlier file cannot replace the preview of a later one', async () => {
+    await popup([miss('a')], 'data');
+    const real = S.previewImport;
+    let release;
+    S.previewImport = async (text) => {
+      S.previewImport = real;
+      await new Promise((r) => { release = r; });
+      return real(text);
+    };
+    chooseBackup({ misses: [miss('slow')] }, 'slow.json');
+    await until('the slow preview', () => release);
+    chooseBackup({ misses: [miss('b'), miss('c')] }, 'later.json');
+    await previewShown();
+    release();
+    await settle();
+    assert(/^later\.json has 2 misses/.test(d.getElementById('importSummary').textContent), 'the later file stays previewed');
+    d.getElementById('importConfirm').click();
+    await until('the import', dataMsg);
+    assertEqual((await stored()).map((m) => m.id).sort(), ['a', 'b', 'c'], 'Import uses the later file');
   });
 
   test('topic summary download is separate from a JSON backup', async () => {
