@@ -161,6 +161,50 @@
     assertEqual(ids(), ['d', 'e'], 'clearing search keeps the untagged filter');
   });
 
+  test('Recent loads older matches and resets the range on search and topic changes', async () => {
+    // Keep the harness seed URL small enough for the local HTTP server.
+    await popup(Array.from({ length: 205 }, (_, i) => ({
+      id: String(i), ts: 1000 + i, question: `Widget ${i < 200 ? 'blue' : 'green'} ${i}`,
+      topics: ['ec2']
+    })));
+    const input = d.getElementById('search');
+    const more = d.getElementById('recentMore');
+    const cards = () => [...d.querySelectorAll('#recentList .card')];
+    function search(value) {
+      input.value = value;
+      input.dispatchEvent(new w.Event('input', { bubbles: true }));
+    }
+    function check(visible, total) {
+      assertEqual(cards().length, visible, `renders ${visible} of ${total} cards`);
+      assertEqual(d.getElementById('recentCount').textContent, `Showing ${visible} of ${total}`, 'count matches');
+      assertEqual(more.hidden, visible === total, 'Load more is available only with remaining matches');
+    }
+
+    check(200, 205);
+    search('widget');
+    assert(more.matches('button:enabled') && more.tabIndex === 0, 'Load more is a keyboard-accessible button');
+    more.click();
+    check(205, 205);
+    assertEqual(input.value, 'widget', 'loading more preserves search text');
+    assertEqual(new Set(cards().map((c) => c.dataset.id)).size, 205, 'each record appears once');
+    assert(d.activeElement === cards()[200], 'focus moves to the first added card');
+
+    search('');
+    check(200, 205);
+    more.click();
+    d.querySelector('[data-tab="weak"]').click();
+    d.querySelector('#weakList .bar').click();
+    check(200, 205);
+    more.click();
+    d.getElementById('clearFilter').click();
+    check(200, 205);
+    search('blue');
+    check(200, 200);
+    search('purple');
+    check(0, 0);
+    assert(d.querySelector('#recentList .empty'), 'no matches still shows the empty state');
+  });
+
   test('Popup tabs announce selection and support arrow, Home and End keys', async () => {
     await popup([miss('a')], null);
     const tabs = [...d.querySelectorAll('[role="tablist"] [role="tab"]')];

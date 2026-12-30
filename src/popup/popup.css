@@ -498,6 +498,10 @@ main { padding: 12px 14px 18px; }
   outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
+#recentCount { margin-bottom: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+#recentMore { margin-top: 8px; }
+#recentMore[hidden] { display: none; }
+
 .btn {
   display: block; width: 100%; margin-bottom: 8px; padding: 9px 10px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised);
