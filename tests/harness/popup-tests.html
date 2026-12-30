@@ -389,6 +389,41 @@
     assertEqual((await stored())[0].topics, ['s3'], 'only the known topic is saved');
   });
 
+  test('#82: topic removal buttons name the topic they remove', async () => {
+    await popup([miss('a', { topics: ['ec2', 's3'] })]);
+    click(act('edit'));
+    const chips = () => [...card().querySelectorAll('.removable')];
+    const names = () => chips().map((button) => button.getAttribute('aria-label'));
+    assertEqual(names(), ['Remove topic EC2', 'Remove topic S3'], 'existing chips name their displayed topics');
+
+    const input = card().querySelector('[data-role="addTopic"]');
+    input.value = 'Lambda';
+    input.dispatchEvent(new w.Event('input'));
+    input.dispatchEvent(new w.Event('change'));
+    assertEqual(names(), ['Remove topic EC2', 'Remove topic S3', 'Remove topic Lambda'],
+      'a newly added chip also names its displayed topic');
+    const added = chips()[2];
+    assertEqual(added.textContent, 'Lambda ×', 'the visible label and remove mark remain');
+    added.focus();
+    assert(d.activeElement === added, 'the new removal button can receive keyboard focus');
+    click(added); // the focused native button is the keyboard activation target
+    assertEqual(names(), ['Remove topic EC2', 'Remove topic S3'], 'removing the new chip keeps the original topics');
+    click(act('save'));
+    await until('the editor to close after Save', () => !d.querySelector('#recentList .editing'));
+    assertEqual((await stored())[0].topics, ['ec2', 's3'], 'Save preserves the original two topics');
+
+    click(act('edit'));
+    const cancelInput = card().querySelector('[data-role="addTopic"]');
+    cancelInput.value = 'Lambda';
+    cancelInput.dispatchEvent(new w.Event('input'));
+    cancelInput.dispatchEvent(new w.Event('change'));
+    click(act('cancel'));
+    await until('the editor to close after Cancel', () => !d.querySelector('#recentList .editing'));
+    assertEqual((await stored())[0].topics, ['ec2', 's3'], 'Cancel discards a newly added topic');
+    assertEqual([...card().querySelectorAll('.tags .tagchip')].map((chip) => chip.textContent), ['EC2', 'S3'],
+      'Cancel keeps the original visible topic labels');
+  });
+
   test('f0b7ac4: the editor writes only what you changed', async () => {
     await popup([miss('a')]);
     click(act('edit'));
