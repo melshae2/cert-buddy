@@ -91,6 +91,11 @@ question. The tabs below hold your weak areas, a searchable list of every
 record, and your data. In **Weak areas**, select a topic, or a reason under
 **Why you miss them**, to see only those questions in **Recent**.
 
+**Finding older matches.** Recent shows up to 200 matches at first. If you see
+**Showing 200 of 205**, select **Load more** to see the last five. Each click
+adds up to 200 matches and keeps your search. Changing the search or topic
+resets the list to the first 200 matches.
+
 In **Weak areas**, open **Where time went** to see the median answer time and
 number of samples for each topic, slowest first. It uses your saved questions,
 one time per question, and a question with several topics counts toward each.
