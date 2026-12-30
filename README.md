@@ -130,9 +130,14 @@ record, and your data.
   once per topic. The CSV excludes individual questions, answers, notes, URLs
   and identifiers. It is not a restorable backup and does not reset the JSON
   export reminder.
-- **Tip:** the export is plain JSON built to be analyzed. Give it to an AI
-  assistant and ask which topics, question types, or confidence levels are
-  costing you points. That's how I reviewed my sets.
+- **Before sharing a backup:** JSON may include question text, your answers,
+  correct answers, page URLs and personal notes. Inspect it and redact private
+  content first; keep restricted exam material private. For aggregate analysis,
+  use the topic-only CSV instead. It contains topic labels and counts, and
+  cannot restore a backup.
+- **AI analysis:** After reviewing and redacting a JSON backup, you can ask an
+  AI assistant which topics, question types, or confidence levels are costing
+  you points. That's how I reviewed my sets.
 
 ## Known limitations
 
