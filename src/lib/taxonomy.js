@@ -52,6 +52,21 @@
     ['beanstalk', 'Elastic Beanstalk', 'compute', ['beanstalk']],
     ['lightsail', 'Lightsail', 'compute', ['lightsail']],
 
+    // --- Kubernetes troubleshooting (specific terms; avoid generic pod/node/service) ---
+    ['k8s-pod-scheduling', 'Kubernetes Pod Scheduling', 'containers', [
+      'pod scheduling', 'pod scheduler', 'kube-scheduler', 'kubernetes scheduler',
+      'failedscheduling', 'unschedulable pod', 'unschedulable pods',
+      'node selector', 'node selectors', 'nodeselector', 'node affinity',
+      'pod affinity', 'pod anti-affinity', 'pod anti affinity', 'taints and tolerations'
+    ]],
+    ['k8s-readiness-probe', 'Kubernetes Readiness Probes', 'containers', [
+      'readiness probe', 'readiness probes', 'readinessprobe', 'readiness-probe', 'readiness-probes'
+    ]],
+    ['k8s-crash-loop', 'Kubernetes Crash Loops', 'containers', [
+      'crashloopbackoff', 'crash loop backoff', 'crash-loop backoff', 'crash-loop-backoff',
+      'pod crash loop', 'pod crash loops', 'container crash loop', 'container crash loops'
+    ]],
+
     // --- Storage ---
     ['s3', 'S3', 'storage', ['s3', 'bucket policy', 'presigned url', 'multipart upload']],
     ['s3-classes', 'S3 Storage Classes / Lifecycle', 'storage', ['glacier', 'intelligent-tiering', 'intelligent tiering', 'lifecycle policy', 'storage class', 'deep archive']],
