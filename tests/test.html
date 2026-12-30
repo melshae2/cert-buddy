@@ -692,6 +692,27 @@
       'SAP-C02',
       'detectExam: course-name fallback (no code present, "Solutions Architect – Professional" -> SAP-C02)'
     );
+    for (const [role, code] of [['Data Engineer', 'DEA-C01'], ['Machine Learning Engineer', 'MLA-C01']]) {
+      for (const title of [
+        `AWS Certified ${role} – Associate`,
+        `AWS Certified ${role} - Associate`,
+        `AWS Certified ${role}-Associate`,
+        `AWS Certified ${role} Associate`,
+        `aws certified ${role.toUpperCase()} – aSSociate`
+      ]) {
+        assertEqual(Adapters.detectExam(`${title} practice exams`), code,
+          `detectExam: "${title}" -> ${code}`);
+      }
+      assertEqual(Adapters.detectExam(`AWS Certified ${role} – Associate, now with SAP-C02 review`), 'SAP-C02',
+        `detectExam: an explicit exam code beats the ${role} title`);
+      for (const text of [
+        `Hiring a ${role.toLowerCase()}`,
+        `Hiring an AWS ${role.toLowerCase()} to join our team`,
+        `Azure ${role} Associate`
+      ]) {
+        assertEqual(Adapters.detectExam(text), '', `detectExam: "${text}" stays unclassified`);
+      }
+    }
     assertEqual(Adapters.detectExam('General trivia quiz about world capitals and geography.'), '',
       'detectExam: no code, no course-name match -> \'\'');
   }
