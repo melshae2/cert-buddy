@@ -771,6 +771,38 @@
   assert(JSON.stringify(Store.weakAreas([{topics: ['ec2'], attempts: [1,2]}, {}, {topics:[' ']}])) ===
     JSON.stringify([{topic:'ec2', weight:2, questions:1}]), 'Untagged questions leave weighted rankings intact');
 
+  group('topic-only CSV study summary');
+  {
+    const header = 'Topic,Unique missed questions,Missed attempts\r\n';
+    const records = [
+      { id: 'private-id-a', question: 'Invented secret stem', notes: 'private note',
+        yourAnswer: 'blue widget', correctAnswer: 'green widget',
+        url: 'https://example.test/private', topics: ['ec2', 'ec2', 's3'], attempts: [1, 2, 3] },
+      { topics: ['ec2'], attempts: [4] },
+      { topics: ['=PRIVATE_TAG', 'another private tag', 's3'], attempts: [5, 6] },
+      { topics: [' '], ts: 7 }
+    ];
+    const before = JSON.stringify(records);
+    const csv = Store.topicSummaryCsv(records, Tax.TOPICS);
+    assertEqual(csv, header + '"S3",2,5\r\n"EC2",2,4\r\n"Unknown / untagged",2,3\r\n',
+      'summary counts each question once per topic, including repeat attempts and unknown tags');
+    assertEqual(JSON.stringify(records), before, 'summary leaves its inputs unchanged');
+    assert(['private-id-a', 'Invented secret stem', 'private note', 'blue widget',
+      'green widget', 'example.test', 'PRIVATE_TAG', 'another private tag'].every((x) => !csv.includes(x)),
+      'summary cannot leak raw record fields or unknown imported topic labels');
+    assertEqual(Store.topicSummaryCsv([], Tax.TOPICS), header, 'empty history exports only column headers');
+    assertEqual(Store.topicSummaryCsv([{topics: ['iam'], attempts: []}], Tax.TOPICS),
+      header + '"IAM",1,1\r\n', 'legacy or empty attempt lists count as one miss');
+
+    const escaped = 'Fictional, "quoted"\nwidget';
+    assertEqual(Store.topicSummaryCsv([{ topics: ['test'] }], [{ id: 'test', label: escaped }]),
+      header + '"Fictional, ""quoted""\nwidget",1,1\r\n', 'CSV quotes commas, quotes and line breaks');
+    for (const label of ['=1+1', '+1', '-1', '@SUM(1)', '  =1+1', '\twidget', '\rwidget', '\nwidget', '＝1+1']) {
+      assertEqual(Store.topicSummaryCsv([{ topics: ['test'] }], [{ id: 'test', label }]),
+        header + '"' + "'" + label + '",1,1\r\n', 'formula-safe CSV: ' + JSON.stringify(label));
+    }
+  }
+
   // =====================================================================
   group('same-page saves do not overwrite each other (store.js?v=2101)');
   // =====================================================================

@@ -1376,6 +1376,38 @@
       return sessions;
     },
 
+    /**
+     * A non-restorable, topic-only CSV. Pass the shipped taxonomy's TOPICS
+     * list, never topic labels from imported records. Unknown or missing tags
+     * share one bucket; a question contributes at most once to each topic.
+     * Pure: unlike exportJson(), this never writes an export timestamp.
+     */
+    topicSummaryCsv(misses, topics) {
+      const labels = new Map(topics.map(({ id, label }) => [id, label]));
+      const unknown = 'Unknown / untagged';
+      const rows = misses.map((m) => {
+        const tags = (Array.isArray(m.topics) ? m.topics : [])
+          .filter((t) => typeof t === 'string' && t.trim());
+        const names = tags.map((t) => labels.get(t) || unknown);
+        return {
+          topics: [...new Set(names.length ? names : [unknown])],
+          attempts: Array.isArray(m.attempts) && m.attempts.length ? m.attempts : [m.ts]
+        };
+      });
+      // Quote text cells (doubling embedded quotes) and neutralize formula
+      // prefixes, including after whitespace. The count cells are numbers
+      // derived from array lengths, never strings taken from the records.
+      const cell = (text) => {
+        const safe = /^[\s\x00-\x1f]*[=+\-@＝＋－＠]|^[\t\r\n]/.test(text) ? "'" + text : text;
+        return '"' + safe.replace(/"/g, '""') + '"';
+      };
+      return [
+        'Topic,Unique missed questions,Missed attempts',
+        ...Store.weakAreas(rows).map(({ topic, questions, weight }) =>
+          [cell(topic), questions, weight].join(','))
+      ].join('\r\n') + '\r\n';
+    },
+
     async exportJson() {
       const db = await read();
       const json = JSON.stringify({ ...db, exportedAt: new Date().toISOString() }, null, 2);
