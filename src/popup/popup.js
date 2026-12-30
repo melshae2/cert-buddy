@@ -134,6 +134,7 @@
     renderWeak();
     renderReasons();
     renderDiscList();
+    renderTimeByTopic();
     renderRecent(recentLimit);
     renderInsights();
     renderHiddenBadges(hiddenHosts);
@@ -451,6 +452,49 @@
       </div>`
       )
       .join('');
+  }
+
+  /** "45s", "42.5s", "2m 05s". */
+  function fmtSeconds(seconds) {
+    const s = Math.round(seconds * 10) / 10;
+    if (s < 60) return `${s}s`;
+    const whole = Math.round(s);
+    return `${Math.floor(whole / 60)}m ${String(whole % 60).padStart(2, '0')}s`;
+  }
+
+  /** Median answer time per topic, from the saved records. */
+  function renderTimeByTopic() {
+    const el = $('timeList');
+    const { topics, timed, missing, untagged } = Store.timeByTopic(misses, outcomes);
+    $('timeCount').textContent = topics.length ? ` · ${topics.length}` : '';
+
+    const left = [];
+    if (missing) left.push(`${count(missing, 'question', 'questions')} with no recorded time`);
+    if (untagged) left.push(`${count(untagged, 'question', 'questions')} with no topic`);
+    const leftOut = left.length ? `Left out: ${left.join(' and ')}.` : '';
+
+    if (!topics.length) {
+      el.innerHTML = `<div class="empty">No timed answers on tagged questions yet.${leftOut ? ' ' + leftOut : ''}</div>`;
+      return;
+    }
+    el.innerHTML = `
+      <table class="time-table" aria-label="Answer time by topic">
+        <thead><tr>
+          <th scope="col">Topic</th>
+          <th scope="col">Median time</th>
+          <th scope="col">Samples</th>
+        </tr></thead>
+        <tbody>${topics.map(({ topic, median, samples }) => {
+          const catId = Tax.get(topic)?.category || 'concept';
+          return `<tr>
+            <th scope="row"><span class="dot" style="background:var(--cat-${catId})" aria-hidden="true"></span>${esc(Tax.label(topic))}</th>
+            <td>${fmtSeconds(median)}</td>
+            <td>${samples}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>
+      <p class="note">Based on ${count(timed, 'saved question', 'saved questions')}, one time each.
+        A question can count toward more than one topic. ${leftOut}</p>`;
   }
 
   // ---- Insights (full-tab dashboard only) ------------------------------

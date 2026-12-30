@@ -99,7 +99,7 @@
     // <script> tags (their src paths are relative to src/popup/ and would
     // 404 mounted here anyway — the loader below re-adds the same four
     // scripts with correct ../../ paths and cache-busting query params).
-    const res = await fetch('../../src/popup/popup.html?v=2103');
+    const res = await fetch('../../src/popup/popup.html?v=2104');
     if (!res.ok) throw new Error('fetch popup.html failed: ' + res.status);
     const html = await res.text();
     const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
@@ -113,7 +113,7 @@
     // the raw markup.
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = '../../src/popup/popup.css?v=2103';
+    link.href = '../../src/popup/popup.css?v=2104';
     document.head.appendChild(link);
 
     // Sequential, not parallel: store.js must finish attaching
@@ -121,10 +121,10 @@
     // IIFEs, and popup.js's top-level code touches all three the instant it
     // executes (no DOMContentLoaded gate in popup.js — it runs inline).
     const scripts = [
-      '../../src/lib/store.js?v=2103',
+      '../../src/lib/store.js?v=2104',
       '../../src/lib/taxonomy.js?v=2101',
       '../../src/lib/theme.js?v=2101',
-      '../../src/popup/popup.js?v=2103'
+      '../../src/popup/popup.js?v=2104'
     ];
     for (const src of scripts) {
       await loadScriptSequential(src);

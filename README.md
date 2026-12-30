@@ -90,6 +90,11 @@ with your notes underneath. Review cluster by cluster, not question by
 question. The tabs below hold your weak areas, a searchable list of every
 record, and your data.
 
+In **Weak areas**, open **Where time went** to see the median answer time and
+number of samples for each topic, slowest first. It uses your saved questions,
+one time per question, and a question with several topics counts toward each.
+Questions with no recorded time are left out and counted below the table.
+
 ## Your data
 
 - Everything is stored in `chrome.storage.local` in your browser. There is no

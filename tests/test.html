@@ -46,7 +46,7 @@
 <script>
   window.chrome = window.chrome || { runtime: {}, storage: { local: {} } };
 </script>
-<script src="../src/lib/store.js?v=2101"></script>
+<script src="../src/lib/store.js?v=2104"></script>
 <script src="../src/lib/taxonomy.js?v=2101"></script>
 <script src="../src/content/adapters.js?v=2101"></script>
 <script>
@@ -342,6 +342,59 @@
       'normalizeOutcome: a record with no seconds field at all backfills to null (legacy record)');
     assertEqual(Store.normalizeOutcome({ ...baseOutcome, seconds: 'x' }).seconds, null,
       "normalizeOutcome: a non-numeric seconds value ('x') normalizes to null, never garbage");
+  }
+
+  // =====================================================================
+  group('timeByTopic (store.js)');
+  // =====================================================================
+  {
+    const timed = (topics, ...times) => times.map((seconds) => ({ topics: [].concat(topics), seconds }));
+    const rows = (result) => result.topics.map((r) => `${r.topic}:${r.median}:${r.samples}`).join(' ');
+
+    // Unsorted on purpose; a text sort would put 100 before 9.
+    assertEqual(rows(Store.timeByTopic([...timed('s3', 100, 9, 20), ...timed('ec2', 75, 60, 90)])),
+      'ec2:75:3 s3:20:3', 'timeByTopic: median and sample size per topic, slowest first');
+    assertEqual(rows(Store.timeByTopic(timed('iam', 40, 10, 25, 20))), 'iam:22.5:4',
+      'timeByTopic: an even sample size averages the two middle times');
+    assertEqual(rows(Store.timeByTopic(timed('vpc', 30, 35, 40, 45, 3600))), 'vpc:40:5',
+      'timeByTopic: an extreme outlier does not move the median');
+    assertEqual(rows(Store.timeByTopic(timed('vpc', 30, 35, 45, 1000000))), 'vpc:40:4',
+      'timeByTopic: an even-sized group also resists an outlier');
+
+    const mixed = Store.timeByTopic(timed('kms', 0, null, undefined, 20, 10, null));
+    assertEqual(rows(mixed), 'kms:10:3', 'timeByTopic: missing times are left out and 0 is kept');
+    assertEqual(`${mixed.timed}/${mixed.missing}`, '3/3', 'timeByTopic: timed and missing records are counted');
+    const zero = Store.timeByTopic(timed('kms', 0));
+    assertEqual(`${rows(zero)} ${zero.missing}`, 'kms:0:1 0', 'timeByTopic: a lone 0 is a sample with a median of 0');
+    const none = Store.timeByTopic([{ topics: ['kms'] }, { topics: ['kms'], seconds: null }]);
+    assertEqual(`${rows(none)}|${none.timed}|${none.missing}`, '|0|2',
+      'timeByTopic: a topic with only missing times gets no row');
+    const invalid = Store.timeByTopic(timed('kms', -5, NaN, Infinity, '30', '', false));
+    assertEqual(`${invalid.timed}/${invalid.missing}`, '0/6', 'timeByTopic: invalid durations count as missing');
+
+    assertEqual(rows(Store.timeByTopic([
+      { topics: ['ec2', 's3', 'ec2', ' ', 7], seconds: 50, attempts: [1, 2, 3] }
+    ])), 'ec2:50:1 s3:50:1', 'timeByTopic: a repeated record counts once per distinct topic');
+    const untagged = Store.timeByTopic([{ topics: [], seconds: 5 }, { seconds: null }, { topics: 'ec2', seconds: 5 }]);
+    assertEqual(`${untagged.topics.length}/${untagged.untagged}/${untagged.missing}`, '0/3/0',
+      'timeByTopic: untagged records are counted apart');
+    assertEqual(rows(Store.timeByTopic([...timed('s3', 30), ...timed('iam', 30), ...timed('vpc', 30, 30)])),
+      'vpc:30:2 iam:30:1 s3:30:1', 'timeByTopic: ties go to the larger sample, then the topic id');
+    assertEqual(JSON.stringify(Store.timeByTopic([])), '{"topics":[],"timed":0,"missing":0,"untagged":0}',
+      'timeByTopic: an empty history gives an empty summary');
+
+    const linked = Store.timeByTopic([
+      { fp: 'a', topics: ['rds'], seconds: null },
+      { fp: 'b', topics: ['sqs'], seconds: 0 },
+      { fp: '', topics: ['sns'], seconds: null }
+    ], [{ fp: 'a', seconds: 70 }, { fp: 'b', seconds: 99 }, { fp: '', seconds: 15 }, { fp: 'c', seconds: 15 }, null]);
+    assertEqual(`${rows(linked)} ${linked.missing}`, 'rds:70:1 sqs:0:1 1',
+      'timeByTopic: a matching outcome fills in only a missing time');
+
+    const input = timed('ec2', 30, 10, 20);
+    const before = JSON.stringify(input);
+    Store.timeByTopic(input);
+    assertEqual(JSON.stringify(input), before, 'timeByTopic: inputs are left unchanged');
   }
 
   // =====================================================================
