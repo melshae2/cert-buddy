@@ -138,9 +138,46 @@
     renderInsights();
     renderHiddenBadges(hiddenHosts);
 
-    // Corruption insurance doesn't affect what's on screen, so it can run
-    // after the render without the UI waiting on it.
+    // Include any new snapshot in the count without delaying the dashboard.
     await Store.snapshotIfDue();
+    if (!$('tab-data').hidden) showStorageUsage();
+  }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 ** 2) return `${Number((bytes / 1024).toFixed(1))} KiB`;
+    return `${Number((bytes / 1024 ** 2).toFixed(2))} MiB`;
+  }
+
+  let usageRequest = 0;
+  async function showStorageUsage() {
+    const request = ++usageRequest;
+    const status = $('storageUsage');
+    status.textContent = 'Checking local storage…';
+    let message = 'Local storage usage unavailable.';
+    try {
+      const local = chrome.storage.local;
+      const used = await local.getBytesInUse?.(null);
+      if (Number.isSafeInteger(used) && used >= 0) {
+        const limit = local.QUOTA_BYTES;
+        const amount = formatBytes(used);
+        message = `Local storage · ${amount} used`;
+        if (Number.isSafeInteger(limit) && limit > 0) {
+          const percent = Math.floor(100 * used / limit);
+          const label = used > 0 && percent === 0 ? '<1' : percent;
+          const capacity = formatBytes(limit);
+          // Avoid showing "10 MiB of 10 MiB" just before the quota is reached.
+          const prefix = used < limit && amount === capacity ? '<' : '';
+          message = `Local storage · ${prefix}${amount} of ${capacity} used (${label}%)`;
+          if (percent >= 100) message += '. Storage is full.';
+          else if (percent >= 90) message += '. Storage is nearly full.';
+        }
+      }
+    } catch {
+      // A failed measurement must never interrupt backup or import.
+    }
+    // Switching tabs or importing can start a newer measurement.
+    if (request === usageRequest) status.textContent = message;
   }
 
   function renderHiddenBadges(hosts) {
@@ -1148,6 +1185,7 @@
     for (const p of document.querySelectorAll('.pane')) {
       p.hidden = p.id !== 'tab-' + name;
     }
+    if (name === 'data') showStorageUsage();
   }
 
   // ---- events ---------------------------------------------------------

@@ -101,9 +101,10 @@
           </section>
 
           <section id="tab-data" class="pane" role="tabpanel" aria-labelledby="tab-button-data" tabindex="0" hidden>
-            <p class="note">
-              Everything lives in this browser's local storage. Nothing is uploaded.
-              Export regularly if you care about the data.
+            <p><strong id="storageUsage" role="status"></strong></p>
+            <p>
+              Nothing is uploaded. Removing this browser profile also deletes local snapshots.
+              Use Export JSON to save a separate backup.
             </p>
             <button class="btn" id="export">Export JSON</button>
             <label class="btn file" id="importBtn" tabindex="0" role="button">
