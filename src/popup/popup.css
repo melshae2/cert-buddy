@@ -121,9 +121,6 @@ h1.wordmark .cursor {
   animation: cb-blink 1.1s steps(1) infinite;
 }
 @keyframes cb-blink { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  h1.wordmark .cursor { animation: none; }
-}
 
 .sub { margin: 2px 0 0; font-size: 11px; color: var(--muted); font-family: var(--mono); }
 
@@ -648,3 +645,9 @@ main { padding: 12px 14px 18px; }
 .confirm { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .confirm p { margin: 0 0 8px; font-size: 12px; }
 .actions[hidden] { display: none; }
+
+/* Keep visual states and controls, but make feedback immediate when requested. */
+@media (prefers-reduced-motion: reduce) {
+  h1.wordmark .cursor { animation: none; }
+  .mode-toggle button, .bar, .btn { transition: none; }
+}

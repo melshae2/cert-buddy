@@ -65,6 +65,18 @@ frame at least 480px wide, so those tests widen the frame.
 Clicks and key presses are sent from script, so this does not prove the Tab
 order, focus outlines or real mouse timing.
 
+For the reduced-motion checks (#36), run the regression page twice: once
+with reduced motion off (the default), and once with it on. In Chrome DevTools,
+open **Rendering**, set **Emulate CSS media feature prefers-reduced-motion**
+to `no-preference` or `reduce`, and reload the test page after each change
+(disable the cache or hard-reload). Both runs should pass: the dashboard
+cursor and note prompt animate only in the default mode, transitions respect
+the setting, and the captured pill, note entry and Undo still work.
+
+For a manual press check, open `exam.html` in the same two modes. Hold down
+the launcher button: it shrinks slightly by default and stays its original
+size with reduced motion on. Release to open the panel in either mode.
+
 ### `mock-chrome.js`
 Not a page — a shared script every other fixture (except `popup-harness.html`,
 which loads it the same way) includes first. Fills in `chrome.runtime`

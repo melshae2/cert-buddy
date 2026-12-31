@@ -615,7 +615,6 @@
       70%  { transform: translateY(-4px); opacity: 1; }
       100% { transform: translateY(0);    opacity: 1; }
     }
-    @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
     .toast[hidden] { display: none; }
     /* Narrow windows: stay on screen and wrap the buttons instead of running
        off the left edge. */
@@ -762,6 +761,11 @@
     .pill.captured { cursor: pointer; }
     .pill.captured:hover { background: color-mix(in srgb, var(--toast-accent) 14%, var(--toast-bg)); }
     .pill.captured:focus-visible { outline: 2px solid var(--toast-accent); outline-offset: 2px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .toast { animation: none; }
+      .btn, .scale-btn { transition: none; }
+    }
   `;
 
   const ALL_CONFIDENCE_VALS = ['knew', 'narrowed', 'guessed', 'memorized', 'intuition', 'didnt-know', 'slip'];
