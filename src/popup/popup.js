@@ -1207,6 +1207,7 @@
         const b = document.createElement('button');
         b.className = 'tagchip removable';
         b.textContent = Tax.label(id) + ' ×';
+        b.setAttribute('aria-label', `Remove topic ${Tax.label(id)}`);
         b.title = 'Remove';
         b.addEventListener('click', () => {
           topics.delete(id);
