@@ -32,15 +32,11 @@ and their saved records are left as they are.
   "LEAST operational overhead"), the question number, and how long you spent on
   it. Multi-select questions get partial credit (1/2).
 - **Two capture modes**, switched from the popup header:
-  - **Quick** (default) never interrupts you. Optionally tap a digit before you
-    check your answer to log a gut confidence (1–9, 0 = 10). When a miss is
-    captured, a small pill appears for a few seconds: click it or press **N**
-    to jot down why.
-  - **Deep** asks how sure you are *before* the answer is revealed: memorized,
-    know it, intuition, between two, guessed, or didn't know, plus a 1–10
-    scale. It holds your click until you answer, so the rating is a real
-    prediction rather than a guess made after seeing the result. On a miss, it
-    asks why.
+
+  | Mode | Default behavior | Confidence prompt | After a miss |
+  | --- | --- | --- | --- |
+  | **Quick** (default) | No interruption. | Optional pre-check rating; see shortcuts. | Temporary pill opens the why prompt. |
+  | **Deep** | Pauses supported checks before reveal. | Pick a confidence level; optional 1–10 rating or skip. | Prompts for a reason. |
 - **Turns misses into a study plan.** After a set, the popup groups your misses
   by topic, ranks your weak areas, lists facts you marked to memorize, and
   flags questions you keep missing. On a retake, **✓ got it right** cools that
