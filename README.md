@@ -96,6 +96,8 @@ number of samples for each topic, slowest first. It uses your saved questions,
 one time per question, and a question with several topics counts toward each.
 Questions with no recorded time are left out and counted below the table.
 
+**Older matches.** **Recent** shows how many matches are visible and how many there are in total. It starts with up to 200 matches. If there are more, select **Load more** to add up to 200 at a time until you reach the one you need. For example, with 205 matches, selecting **Load more** once shows the last five.
+
 ## Your data
 
 - Everything is stored in `chrome.storage.local` in your browser. There is no
