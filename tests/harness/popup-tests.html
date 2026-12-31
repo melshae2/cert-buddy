@@ -430,6 +430,39 @@
     assert(!usage().includes('%'), 'no invented percentage when the limit is unknown');
   });
 
+  test('Data explains the storage warning on hover and keyboard focus', async () => {
+    await popup([miss('a')], null);
+    const local = w.chrome.storage.local;
+    local.getBytesInUse = async () => 9 * 1024 * 1024;
+    d.querySelector('[data-tab="data"]').click();
+    await until('90% warning', () => id('storageUsage').textContent.includes('nearly full'));
+
+    const help = id('storageHelp'), hint = id('storageHint');
+    assert(shown(help) && !shown(hint), 'storage help starts closed');
+    assert(help.getAttribute('aria-describedby') === hint.id && hint.getAttribute('role') === 'tooltip',
+      'the hint describes the help button');
+    help.dispatchEvent(new w.MouseEvent('mouseenter'));
+    assert(shown(hint) && hint.textContent.includes('90%') && hint.textContent.includes('Export JSON'),
+      'hover explains the threshold and backup');
+    help.parentElement.dispatchEvent(new w.MouseEvent('mouseleave'));
+    assert(!shown(hint), 'leaving the hint closes it');
+
+    help.focus();
+    assert(shown(hint), 'keyboard focus also shows the hint');
+    const box = hint.getBoundingClientRect();
+    assert(box.left >= 0 && box.right <= w.innerWidth && box.top >= id('storageUsage').getBoundingClientRect().bottom &&
+      box.bottom <= id('export').getBoundingClientRect().top, 'the hint fits between usage and Export at 400px');
+    help.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert(!shown(hint) && d.activeElement === help, 'Escape closes the hint without moving focus');
+
+    local.getBytesInUse = undefined;
+    d.querySelector('[data-tab="data"]').click();
+    await until('usage unavailable', () => id('storageUsage').textContent.includes('unavailable'));
+    id('export').focus();
+    help.focus();
+    assert(shown(hint) && !hint.textContent.includes('nearly full'), 'the hint makes no claim about current usage');
+  });
+
   test('Data keeps JSON export usable when measurement is missing or fails', async () => {
     await popup([miss('a')], null);
     const local = w.chrome.storage.local;

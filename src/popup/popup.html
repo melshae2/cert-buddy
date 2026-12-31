@@ -108,7 +108,15 @@
           </section>
 
           <section id="tab-data" class="pane" role="tabpanel" aria-labelledby="tab-button-data" tabindex="0" hidden>
-            <p><strong id="storageUsage" role="status"></strong></p>
+            <p class="storage-row">
+              <strong id="storageUsage" role="status"></strong>
+              <span class="storage-help">
+                <button type="button" id="storageHelp" aria-label="When does the storage warning appear?" aria-describedby="storageHint">?</button>
+                <span id="storageHint" role="tooltip" hidden>
+                  When the storage limit is known, warnings start at 90% used. Export JSON saves a separate backup.
+                </span>
+              </span>
+            </p>
             <p>
               Nothing is uploaded. Removing this browser profile also deletes local snapshots.
               Use Export JSON to save a separate backup.
