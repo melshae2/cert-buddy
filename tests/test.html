@@ -1047,6 +1047,46 @@
     assertEqual(res.added, 1, 'importJson only adds entries that are records');
     assertEqual(JSON.stringify((await Store.getMisses()).map((m) => m.topics)), '[[]]', 'imported bad topics are cleaned');
   }
+  group('backup versions and repeat imports');
+  {
+    const miss = { id: 'widget', question: q(1), ts: 1000, notes: 'Check the blue switch' };
+    const outcome = { id: 'result', fp: 'fp-widget', ts: 1100, correct: false };
+    for (const fixture of [
+      { misses: [miss] },
+      { version: 1, misses: [miss] },
+      { version: 2, misses: [miss], outcomes: [outcome] }
+    ]) {
+      resetMem();
+      const label = fixture.version ? 'v' + fixture.version : 'unversioned';
+      const json = JSON.stringify(fixture);
+      await Store.importJson(json);
+      const first = await Store.getAll();
+      assertEqual(first.misses.length, 1, label + ' restores one miss');
+      for (const key of Object.keys(miss)) {
+        assertEqual(first.misses[0][key], miss[key], label + ' preserves ' + key);
+      }
+      assertEqual(first.outcomes.length, fixture.outcomes ? 1 : 0, label + ' restores available results');
+      if (fixture.outcomes) {
+        for (const key of Object.keys(outcome)) {
+          assertEqual(first.outcomes[0][key], outcome[key], label + ' preserves result ' + key);
+        }
+      }
+      await Store.importJson(json);
+      const again = await Store.getAll();
+      assertEqual(JSON.stringify(again.misses), JSON.stringify(first.misses), label + ' keeps miss history stable');
+      assertEqual(JSON.stringify(again.outcomes), JSON.stringify(first.outcomes), label + ' keeps results stable');
+    }
+
+    const future = JSON.stringify({ version: 999, misses: [{ id: 'other', ts: 2000, question: q(2) }] });
+    const before = JSON.stringify(mem.bag);
+    for (const fn of ['previewImport', 'importJson']) {
+      let message = '';
+      try { await Store[fn](future); } catch (e) { message = e.message; }
+      assert(message.includes('newer version'), fn + ' explains why the backup is unsupported');
+      assertEqual(JSON.stringify(mem.bag), before, fn + ' leaves all saved data unchanged');
+    }
+  }
+
   group('previewImport matches importJson and writes nothing');
   {
     const local = { id: 'local', ts: 1000, question: q(1), notes: 'Local note' };
