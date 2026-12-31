@@ -45,6 +45,9 @@ and their saved records are left as they are.
   compares how sure you said you were with how often you were actually right,
   shows accuracy by topic, and marks topics where your correct answers were
   mostly memorized rather than understood.
+- **New to the dashboard terms?** The [glossary](docs/glossary.md) explains
+  weak areas, confidence calibration, untagged misses, and stubborn
+  questions, with the exact ranking rules and a worked example.
 
 ## Install
 
