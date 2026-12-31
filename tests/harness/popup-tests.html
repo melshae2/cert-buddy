@@ -1250,15 +1250,72 @@
     assert(id('expand').hidden, 'expand stays hidden in the expanded view');
   });
 
-  test('delete everything: nothing at all stays in storage', async () => {
-    await popup([miss('a')], 'data');
-    await w.chrome.storage.local.set({ 'something.older': 1 });
-    w.confirm = () => true;
-    id('clear').click();
-    await settle();
-    await settle();
-    assertEqual(await everything(), {}, 'storage is completely empty afterwards, and stays so');
-    assert(shown(id('consent')) && d.activeElement.id === 'consentTitle', 'the notice is back, with focus on it');
+  test('#63: Delete everything cancels safely and clears every local copy across reopening', async () => {
+    const now = Date.now();
+    const live = miss('delete-live', { fp: 'delete-live-result', notes: 'invented review note', fact: 'fictional widget fact' });
+    const archived = miss('delete-archived', { fp: 'delete-archived-result', ts: now - 86400000,
+      attempts: [now - 86400000], notes: 'invented snapshot-only note' });
+    const outcome = { fp: live.fp, ts: live.ts, attempts: live.attempts, exam: 'INV-C01', outcome: 'incorrect' };
+    const archivedOutcome = { fp: archived.fp, ts: archived.ts, attempts: archived.attempts, outcome: 'incorrect' };
+    const seed = {
+      version: 2,
+      misses: [live],
+      outcomes: [outcome],
+      backups: [
+        { ts: now, misses: [live], outcomes: [outcome] },
+        { ts: now - 86400000, misses: [archived], outcomes: [archivedOutcome] }
+      ],
+      settings: { autoTag: false, hiddenHosts: ['example.test'], lastExportAt: now, mode: 'deep' }
+    };
+    const reopen = async (expectedTotal, initialSeed) => {
+      await open('popup-harness.html?persist=frame&r=' + Math.random() +
+        (initialSeed ? '&seed=' + encodeURIComponent(JSON.stringify(initialSeed)) : ''));
+      await until('the reopened popup', () => w.__popupHarnessReady &&
+        id('subline').textContent !== 'Loading…' &&
+        id('statTotal').textContent === String(expectedTotal));
+      S = w.CertBuddyStore;
+      await settle();
+    };
+
+    // Reuse only this test's in-memory backing. Reopening WITHOUT a seed
+    // after cancel is the positive control that it really persists.
+    try {
+      await reopen(1, seed);
+      await w.chrome.storage.local.set({ 'something.older': { note: 'fictional legacy data' } });
+      const before = await everything();
+      assertEqual(before['certbuddy.v1'], seed, 'live misses, outcomes, settings and both snapshots are seeded');
+      assertEqual(before['certbuddy.consent'], { v: 1, agreed: true }, 'saving agreement is seeded');
+
+      d.querySelector('[data-tab="data"]').click();
+      let confirmations = 0;
+      w.confirm = () => { confirmations++; return false; };
+      id('clear').click();
+      await settle();
+      assertEqual(confirmations, 1, 'Cancel was offered once');
+      assertEqual(await everything(), before, 'Cancel leaves all local storage unchanged');
+      assertEqual(id('statTotal').textContent, '1', 'Cancel keeps the saved question visible');
+
+      await reopen(1);
+      assertEqual(await everything(), before, 'reopening after Cancel preserves the same storage');
+      d.querySelector('[data-tab="data"]').click();
+      w.confirm = () => { confirmations++; return true; };
+      id('clear').click();
+      await until('deletion to finish', () => d.activeElement.id === 'consentTitle');
+      assertEqual(confirmations, 2, 'Confirm was offered once more');
+      assertEqual(await everything(), {}, 'Confirm removes all keys, including consent and legacy data');
+      assert(shown(id('consent')) && d.activeElement.id === 'consentTitle', 'the notice is back, with focus on it');
+
+      await reopen(0);
+      const after = await S.getAll();
+      assertEqual([after.misses, after.outcomes, after.backups], [[], [], []], 'reopening restores no live or snapshot records');
+      assertEqual(after.settings, { autoTag: true, hiddenHosts: [], lastExportAt: 0, mode: 'quick' }, 'settings return to defaults');
+      assertEqual(await S.getConsent(), 'unasked', 'the saving agreement remains deleted');
+      assert(shown(id('consent')) && id('tabsNav').hidden, 'the reopened popup shows the notice, not the dashboard');
+      assertEqual(await S.snapshotIfDue(), false, 'no snapshot is created without agreement');
+      assertEqual(await everything(), {}, 'storage stays empty after reopening and a snapshot check');
+    } finally {
+      delete frame.__certBuddyMockStorage;
+    }
   });
 
   for (const t of tests) {

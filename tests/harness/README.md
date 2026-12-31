@@ -195,6 +195,11 @@ an un-seeded load.
   the "Not on Udemy — Enable logging here" bar. Try a non-Udemy,
   non-Tutorials-Dojo URL, e.g.:
   `popup-harness.html?tabUrl=https%3A%2F%2Fexample.com%2Fquiz`
+- `?persist=frame` — when loaded inside a same-origin iframe, reuses its
+  in-memory mock storage across navigations. The deletion regression (#63)
+  uses this to reopen the popup without reseeding, after canceling and then
+  confirming deletion. It never touches a real Chrome profile or browser
+  persistence; all other tests still get fresh mock stores.
 - `?seed=<json>` — a `encodeURIComponent()`-wrapped JSON object for the WHOLE
   `certbuddy.v1` storage record (same shape `Store.getAll()` returns:
   `{version, misses, outcomes, backups, settings}`), written before

@@ -1677,14 +1677,34 @@
     assertEqual(raw().misses.find((m) => m.id === 'o').notes, 'typed since', 'Undo does not overwrite another record changed since');
   }
 
-  group('delete everything leaves nothing (store.js?v=2101)');
+  group('#63: delete everything leaves nothing (store.js?v=2101)');
   {
     resetMem();
-    await Store.addMiss({ question: q(1) });
+    await Store.addMiss({ question: q(1), notes: 'invented review note' });
+    await Store.logOutcome({ fp: Store.fingerprint(q(1)), outcome: 'incorrect' });
+    await Store.setSettings({ mode: 'deep', autoTag: false, hiddenHosts: ['example.test'] });
+    await Store.snapshotIfDue();
     mem.bag['something.older'] = '1';
+    const before = await Store.getAll();
+    assertEqual(JSON.stringify([before.misses.length, before.outcomes.length,
+      before.backups[0]?.misses?.length, before.backups[0]?.outcomes?.length]), '[1,1,1,1]',
+      'the live and snapshot records exist before deletion');
+    assertEqual(await Store.getConsent(), 'agreed', 'the saving agreement exists before deletion');
+    assertEqual(before.settings.mode, 'deep', 'non-default settings exist before deletion');
+
     await Store.clearAll();
     assertEqual(JSON.stringify(mem.bag), '{}', 'the whole storage is empty, the agreement included');
-    await Store.snapshotIfDue();
+    const after = await Store.getAll();
+    assertEqual(JSON.stringify([after.misses, after.outcomes, after.backups]), '[[],[],[]]',
+      'reading fresh storage restores no records or snapshots');
+    assertEqual(JSON.stringify(after.settings), JSON.stringify({
+      autoTag: true, hiddenHosts: [], lastExportAt: 0, mode: 'quick'
+    }), 'the settings reset to their defaults');
+    assertEqual(await Store.getConsent(), 'unasked', 'the saving agreement is no longer present');
+    assertEqual(await Store.snapshotIfDue(), false, 'the snapshot check cannot repopulate storage');
+    const exported = JSON.parse(await Store.exportJson());
+    assertEqual(JSON.stringify([exported.misses, exported.outcomes, exported.backups]), '[[],[],[]]',
+      'a subsequent export contains no deleted records');
     await Store.addMiss({ question: q(2) }).catch(() => {});
     assertEqual(JSON.stringify(mem.bag), '{}', 'and nothing is written back until you agree again');
   }
