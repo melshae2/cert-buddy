@@ -107,6 +107,54 @@
   const test = (name, fn) => tests.push({ name, fn });
 
   // ---- popup ------------------------------------------------------------
+  test('#37: shortcut reference is read-only, modal and keyboard dismissible', async () => {
+    await popup([miss('shortcut')]);
+    const opener = d.getElementById('shortcutHelp');
+    const guide = d.getElementById('shortcutGuide');
+    const close = d.getElementById('shortcutClose');
+    const search = d.getElementById('search');
+    assert(!guide.open && guide.getClientRects().length === 0, 'shortcut guide starts closed');
+    assertEqual(opener.textContent.trim(), 'Keyboard shortcuts', 'opener has a clear visible label');
+    assertEqual(opener.getAttribute('aria-haspopup'), 'dialog', 'opener announces the dialog');
+    assertEqual(guide.getAttribute('aria-labelledby'), 'shortcutTitle', 'modal has an accessible heading');
+    assertEqual([...guide.querySelectorAll('kbd')].map((key) => key.textContent),
+      ['1', '9', '0', 'N', 'Option', 'M', 'Alt', 'M'], 'guide covers confidence, notes and both platform keys');
+    assert(guide.textContent.includes('0 means 10') && guide.textContent.includes('macOS') &&
+      guide.textContent.includes('Windows / Linux'), 'guide explains zero and identifies the platforms');
+    const known = await S.getMisses();
+    search.focus();
+    for (const [key, options] of [['1', {}], ['0', {}], ['n', {}], ['m', { altKey: true }]]) {
+      const event = new w.KeyboardEvent('keydown', { key, ...options, bubbles: true, cancelable: true });
+      assert(search.dispatchEvent(event), `typing ${key} in dashboard search is not intercepted`);
+    }
+    assert(!guide.open, 'typing shortcut keys does not open the reference');
+
+    opener.focus();
+    opener.click();
+    assert(guide.open && guide.matches(':modal'), 'reference opens as a native modal');
+    assertEqual(d.activeElement.id, 'shortcutClose', 'initial focus goes to Close');
+    search.focus();
+    assertEqual(d.activeElement.id, 'shortcutClose', 'modal prevents focus on the dashboard behind it');
+    const rect = guide.getBoundingClientRect();
+    assert(rect.left >= 0 && rect.right <= w.innerWidth && rect.top >= 0 && rect.bottom <= w.innerHeight,
+      'modal fits inside the 400px popup');
+    assert(guide.scrollWidth <= guide.clientWidth, 'guide does not require horizontal scrolling');
+    // requestClose exercises the same native cancel/close path as Escape.
+    guide.requestClose();
+    await until('focus restored after dismissal', () => !guide.open && d.activeElement === opener);
+    assertEqual(d.activeElement.id, 'shortcutHelp', 'dismissal restores focus to the opener');
+    opener.click();
+    close.click();
+    await until('focus restored after Close', () => !guide.open && d.activeElement === opener);
+    assert(!guide.open && d.activeElement === opener, 'visible Close also restores focus');
+    assertEqual(await S.getMisses(), known, 'reading the shortcut reference does not change study records');
+
+    await popup([miss('shortcut-full')], 'recent', '&view=full');
+    d.getElementById('shortcutHelp').click();
+    assert(d.getElementById('shortcutGuide').matches(':modal'), 'reference also opens in the full dashboard');
+    d.getElementById('shortcutClose').click();
+  });
+
   test('#83: Weak areas announces its expanded state only when a toggle exists', async () => {
     const topicIds = ['iam', 'sts', 'organizations', 'identity-center', 'cognito', 'ram', 'control-tower'];
     await popup(topicIds.map((topic, i) => miss('topic-' + i, { topics: [topic] })), 'weak');
