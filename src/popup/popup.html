@@ -10,6 +10,8 @@
       <div>
         <h1 class="wordmark">cert_buddy<span class="cursor" aria-hidden="true">▮</span></h1>
         <p class="sub" id="subline">Loading…</p>
+        <button type="button" class="link shortcut-trigger" id="shortcutHelp"
+          aria-haspopup="dialog" aria-controls="shortcutGuide">Keyboard shortcuts</button>
       </div>
       <div class="top-actions">
         <div class="mode-toggle" role="group" aria-label="Capture mode">
@@ -19,6 +21,22 @@
         <button type="button" class="ghost" id="expand" title="Open in a full tab" aria-label="Open dashboard in a new tab">⤢</button>
       </div>
     </header>
+
+    <dialog class="shortcut-guide" id="shortcutGuide" aria-labelledby="shortcutTitle">
+      <div class="shortcut-heading">
+        <h2 id="shortcutTitle">Keyboard shortcuts</h2>
+        <button type="button" class="btn small" id="shortcutClose" autofocus>Close</button>
+      </div>
+      <p>Use these shortcuts on a supported practice page, not in this guide.</p>
+      <dl>
+        <dt><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd></dt>
+        <dd>In Quick mode, rate your confidence before checking an answer. 0 means 10.</dd>
+        <dt><kbd>N</kbd></dt>
+        <dd>While the “captured” pill is visible, add a note about why you missed the question.</dd>
+        <dt><kbd>Option</kbd> + <kbd>M</kbd> (macOS)<br><kbd>Alt</kbd> + <kbd>M</kbd> (Windows / Linux)</dt>
+        <dd>Open the full capture panel to edit answers and topics, choose a reason, or add a fact to memorize.</dd>
+      </dl>
+    </dialog>
 
     <section class="consent" id="consent" aria-labelledby="consentTitle" hidden>
       <h2 id="consentTitle" tabindex="-1"></h2>

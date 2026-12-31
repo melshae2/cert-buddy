@@ -124,6 +124,28 @@ h1.wordmark .cursor {
 
 .sub { margin: 2px 0 0; font-size: 11px; color: var(--muted); font-family: var(--mono); }
 
+.link.shortcut-trigger { margin-top: 5px; padding-block: 3px; }
+.shortcut-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shortcut-guide {
+  width: 340px; max-width: calc(100% - 24px); max-height: calc(100% - 24px);
+  margin: auto; padding: 14px; overflow: auto;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--raised); color: var(--fg);
+  box-shadow: 0 8px 24px rgba(0,0,0,.18);
+}
+.shortcut-guide::backdrop { background: rgba(0,0,0,.45); }
+.shortcut-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shortcut-heading h2 { margin: 0; font: 700 15px/1.35 var(--mono); }
+.shortcut-guide p { margin: 10px 0; color: var(--muted); }
+.shortcut-guide dl { margin: 0; }
+.shortcut-guide dt { margin-top: 12px; font-weight: 600; line-height: 1.9; }
+.shortcut-guide dd { margin: 3px 0 0; }
+.shortcut-guide kbd {
+  padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--bg); color: var(--fg); font: 12px var(--mono);
+  white-space: nowrap;
+}
+
 .ghost {
   border: 0; background: transparent; color: var(--muted);
   font-size: 15px; cursor: pointer; padding: 2px 6px; border-radius: 6px;

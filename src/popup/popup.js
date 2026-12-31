@@ -151,7 +151,17 @@
     return `${Number((bytes / 1024 ** 2).toFixed(2))} MiB`;
   }
 
+  const shortcutHelp = $('shortcutHelp'), shortcutGuide = $('shortcutGuide');
   const storageHelp = $('storageHelp'), storageHint = $('storageHint');
+  // Native modal behavior keeps the dashboard inert and handles Escape; no
+  // shortcut listeners are added to the popup or the practice page.
+  shortcutHelp.addEventListener('click', () => {
+    if (shortcutGuide.open) return;
+    storageHint.hidden = true;
+    shortcutGuide.showModal();
+  });
+  $('shortcutClose').addEventListener('click', () => shortcutGuide.close());
+  shortcutGuide.addEventListener('close', () => shortcutHelp.focus());
   const showHint = () => { storageHint.hidden = false; };
   storageHelp.addEventListener('mouseenter', showHint);
   storageHelp.addEventListener('focus', showHint);
@@ -164,7 +174,7 @@
     if (!storageHelp.parentElement.matches(':hover')) storageHint.hidden = true;
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !storageHint.hidden) {
+    if (e.key === 'Escape' && !shortcutGuide.open && !storageHint.hidden) {
       e.preventDefault();
       storageHint.hidden = true;
     }
