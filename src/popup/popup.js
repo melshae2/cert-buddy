@@ -573,6 +573,44 @@
   const insightCardShell = (title, bodyHtml) =>
     `<section class="insight-card"><div class="minihead"><span class="label">${esc(title)}</span></div>${bodyHtml}</section>`;
 
+  // Insight cards the reader switched to a table, kept across redraws.
+  const insightTables = new Set();
+  const switchLabel = (asTable) => (asTable ? 'Show as chart' : 'Show as table');
+
+  /**
+   * A chart and the same numbers as a table, with a button to swap them. The
+   * other view is always `hidden`, so assistive tech never reads both. Pass
+   * rows in the chart's order; the first cell of each is its row header.
+   */
+  function chartOrTable(id, title, chartHtml, headings, rows) {
+    const asTable = insightTables.has(id);
+    return `
+      <div data-view="chart"${asTable ? ' hidden' : ''}>${chartHtml}</div>
+      <div data-view="table"${asTable ? '' : ' hidden'}>
+        <table class="time-table" aria-label="${esc(title)}">
+          <thead><tr>${headings.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map(([head, ...cells]) =>
+            `<tr><th scope="row">${esc(head)}</th>${cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`
+          ).join('')}</tbody>
+        </table>
+      </div>
+      <button type="button" class="show-more" data-insight="${esc(id)}" data-title="${esc(title)}"
+        aria-label="${switchLabel(asTable)}: ${esc(title)}">${switchLabel(asTable)}</button>`;
+  }
+
+  $('insights').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-insight]');
+    if (!btn) return;
+    const asTable = !insightTables.delete(btn.dataset.insight);
+    if (asTable) insightTables.add(btn.dataset.insight);
+    // Swap in place rather than redraw, so the button keeps focus.
+    const card = btn.closest('.insight-card');
+    card.querySelector('[data-view="chart"]').hidden = asTable;
+    card.querySelector('[data-view="table"]').hidden = !asTable;
+    btn.textContent = switchLabel(asTable);
+    btn.setAttribute('aria-label', `${switchLabel(asTable)}: ${btn.dataset.title}`);
+  });
+
   /**
    * Card 1 — for each confidence level with outcomes on file, % of those
    * outcomes that were actually correct, plus n. The point: "knew it"
@@ -614,7 +652,13 @@
 
     return insightCardShell(
       'Confidence calibration',
-      `<div class="calib-chart">${bars}</div><p class="insight-takeaway">${esc(takeaway)}</p>`
+      chartOrTable(
+        'calibration',
+        'Confidence calibration',
+        `<div class="calib-chart">${bars}</div>`,
+        ['Confidence', 'Correct', 'Answers', 'Accuracy'],
+        rows.map((r) => [CONFIDENCE_LABELS[r.level], r.correct, r.n, `${r.pct}%`])
+      ) + `<p class="insight-takeaway">${esc(takeaway)}</p>`
     );
   }
 
@@ -725,7 +769,16 @@
       })
       .join('');
 
-    return insightCardShell('Sessions timeline', `<div class="sessions-chart">${cols}</div>`);
+    return insightCardShell(
+      'Sessions timeline',
+      chartOrTable(
+        'sessions',
+        'Sessions timeline',
+        `<div class="sessions-chart">${cols}</div>`,
+        ['Session', 'Misses'],
+        shown.map((s) => [fmtMonthDay(s.end), s.misses.length])
+      )
+    );
   }
 
   function renderInsights() {

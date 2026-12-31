@@ -561,6 +561,11 @@ main { padding: 12px 14px 18px; }
   border-top: 1px solid var(--line);
 }
 
+/* Chart/table switch. The row headers have no category dot to indent for. */
+.insight-card .time-table tbody th { padding-left: 4px; text-indent: 0; }
+.insight-card .show-more { margin-top: 6px; padding: 4px 0; }
+.insight-card .show-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* Confidence calibration: one horizontal bar per confidence level. */
 .calib-chart { display: flex; flex-direction: column; gap: 9px; }
 .calib-row { display: grid; grid-template-columns: 68px 1fr 34px 46px; align-items: center; gap: 8px; }
