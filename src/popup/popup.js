@@ -394,8 +394,10 @@
       more.className = 'show-more';
       const moreLabel = `show all ${ranked.length} topics`;
       more.textContent = moreLabel;
+      more.setAttribute('aria-expanded', 'false');
       more.addEventListener('click', () => {
         const expanded = el.classList.toggle('expanded');
+        more.setAttribute('aria-expanded', String(expanded));
         more.textContent = expanded ? 'show less' : moreLabel;
       });
       el.appendChild(more);
