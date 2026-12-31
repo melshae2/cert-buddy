@@ -98,7 +98,12 @@
     return {};
   }
 
+  let failNextSet = false;
   async function set(obj) {
+    if (failNextSet) {
+      failNextSet = false;
+      throw new Error('Simulated storage write failure');
+    }
     const changes = {};
     for (const k of Object.keys(obj || {})) {
       const oldValue = Object.prototype.hasOwnProperty.call(backing, k) ? clone(backing[k]) : undefined;
@@ -144,6 +149,7 @@
 
   if (!root.storage || typeof root.storage !== 'object') root.storage = {};
   if (!root.storage.local || typeof root.storage.local.get !== 'function') {
+    globalThis.__certBuddyMockFailNextSet = () => { failNextSet = true; };
     root.storage.local = {
       get, set, remove, clear,
       QUOTA_BYTES: 10 * 1024 * 1024,

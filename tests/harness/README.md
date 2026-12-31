@@ -58,8 +58,11 @@ definitely right.
 Open it over http and keep the tab in front. It shows pass/fail like
 `../test.html` and sets `window.__testSummary = {pass, fail, total}`. Each test
 is named after the fix it guards, and loads `popup-harness.html` or `exam.html`
-in a frame with a fresh mock store. The one console error about quota is the
-failed-save test refusing a write on purpose. The tagger panel only mounts in a
+in a frame with a fresh mock store. The popup quota error and the simulated capture
+write failure are intentional. To exercise the latter manually, call
+`__certBuddyMockFailNextSet()` in the fixture console before saving. The next
+mock `set` rejects without changing storage or notifying listeners. Save again
+to retry the same draft. The tagger panel only mounts in a
 frame at least 480px wide, so those tests widen the frame.
 
 Clicks and key presses are sent from script, so this does not prove the Tab

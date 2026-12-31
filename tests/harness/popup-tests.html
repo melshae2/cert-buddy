@@ -1067,6 +1067,42 @@
     assert(left >= 0 && right <= w.innerWidth, `the prompt and its buttons are on screen (${left} to ${right} of ${w.innerWidth})`);
   });
 
+  test('#61: a failed capture leaves the draft ready for one retry', async () => {
+    await exam(600);
+    await S.addMiss(miss('earlier'));
+    const before = await stored();
+    const field = (name) => panel().getElementById(name);
+    field('launcher').click();
+    panel().querySelector('.reason-btn').click();
+    const question = field('question').value;
+    const note = 'Look at the fictional widget settings again.';
+    field('notes').value = note;
+    const save = field('save');
+    const toast = field('toast');
+    let changes = 0;
+    w.chrome.storage.onChanged.addListener(() => changes++);
+    w.__certBuddyMockFailNextSet();
+    save.click();
+    await until('the failed save', () => shown(toast) && !save.disabled);
+    assert(toast.classList.contains('error') && !toast.classList.contains('success') &&
+      !/logged|✓/.test(toast.textContent), 'the rejected write never confirms a capture');
+    assert(/try again|retry/i.test(toast.textContent), 'the error explains how to retry');
+    assert(shown(field('panel')) && shown(save), 'Save is available in the open panel');
+    assertEqual([field('question').value, field('notes').value], [question, note], 'the draft is intact');
+    assertEqual(changes, 0, 'a failed write sends no change notification');
+    assertEqual(await stored(), before, 'the earlier record is still readable and unchanged');
+
+    save.click();
+    await until('the successful retry', () => shown(toast) && toast.classList.contains('success'));
+    assert(field('panel').hidden, 'only the successful save closes the panel');
+    assertEqual(changes, 1, 'one successful write notifies listeners once');
+    field('launcher').click();
+    const records = await stored();
+    assertEqual(records.filter((m) => m.id === before[0].id), before, 'the retry preserves the earlier record');
+    assertEqual(records.filter((m) => m.id !== before[0].id).map((m) => [m.question, m.notes, m.attempts.length]),
+      [[question, note, 1]], 'reopening finds exactly one new record with one attempt');
+  });
+
   test('5f5d075: a second Save while saving is ignored', async () => {
     await exam(600);
     panel().getElementById('launcher').click();

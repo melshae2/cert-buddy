@@ -716,7 +716,7 @@
       showToast(repeat ? `Attempt ${attempt} logged on a repeat ✓` : 'Miss logged ✓');
     } catch (e) {
       console.error('[Cert Buddy] save failed', e);
-      showToast('Save failed — see console.', true);
+      showToast('Save failed. Click Save to try again.', true);
     } finally {
       $('save').disabled = false;
     }
