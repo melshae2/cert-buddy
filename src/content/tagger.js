@@ -224,6 +224,13 @@
     @media (prefers-color-scheme: dark) {
       .banner { background: #2b2210; border-color: #6b5320; color: #f0d79a; }
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      .launcher, textarea, input[type=text], select, .chip, .reason-btn, .btn {
+        transition: none;
+      }
+      .launcher:active { transform: none; }
+    }
   `;
 
   const host = document.createElement('div');

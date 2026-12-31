@@ -808,6 +808,33 @@
     assert(d.activeElement === quick, 'focus stays on the chosen mode button');
   });
 
+  // Run these checks with either browser motion preference (see harness README).
+  const reducedMotion = () => w.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const checkTransition = (element, label) => {
+    const durations = w.getComputedStyle(element).transitionDuration.split(',').map(parseFloat);
+    assertEqual(durations.some((seconds) => seconds > 0), !reducedMotion(),
+      label + ' follows the motion preference');
+  };
+  const checkAnimation = (element, name, label) => {
+    assertEqual(w.getComputedStyle(element).animationName, reducedMotion() ? 'none' : name,
+      label + ' follows the motion preference');
+  };
+
+  test('#36: dashboard feedback respects reduced motion and Undo still works', async () => {
+    await popup([miss('a')]);
+    checkAnimation(d.querySelector('h1.wordmark .cursor'), 'cb-blink', 'the wordmark cursor');
+    checkTransition(d.querySelector('.mode-toggle button'), 'the mode toggle');
+    checkTransition(d.querySelector('.btn'), 'dashboard buttons');
+    const before = (await stored())[0];
+    remove();
+    await until('the Undo toast', () => shown(id('toast')) && shown(id('toastUndo')));
+    assert(/deleted/.test(toastText()), 'the delete confirmation is visible');
+    assertEqual(w.getComputedStyle(id('toast')).animationName, 'none', 'Undo stays stationary');
+    id('toastUndo').click();
+    await until('the restored record', async () => (await stored()).length === 1);
+    assertEqual((await stored())[0], before, 'Undo restores the original record');
+  });
+
   // ---- capture (content scripts on the Udemy fixture) -------------------
   // The panel only mounts in a frame at least 480px wide, so 'panel' tests widen it.
   const exam = async (width = 400, query = '') => {
@@ -818,6 +845,36 @@
     S = w.CertBuddyStore;
   };
   const panel = () => d.getElementById('cert-buddy-root').shadowRoot;
+
+  test('#36: in-page feedback respects reduced motion and captured notes still work', async () => {
+    await exam(600);
+    await S.setMode('quick');
+    await settle();
+    checkTransition(panel().getElementById('launcher'), 'the launcher');
+    checkTransition(panel().getElementById('question'), 'the capture fields');
+    checkTransition(panel().getElementById('save'), 'the capture Save button');
+    id('btnShowResult').click();
+    const pill = await until('the captured pill', () => {
+      const host = id('cert-buddy-outcomes-root');
+      const el = host && host.shadowRoot.getElementById('pill');
+      return shown(el) && el;
+    });
+    assert(/captured/.test(pill.textContent), 'the capture confirmation is visible');
+    assertEqual(w.getComputedStyle(pill).animationName, 'none', 'the captured pill stays stationary');
+    pill.click();
+    const shadow = id('cert-buddy-outcomes-root').shadowRoot;
+    const slim = shadow.getElementById('toastSlim');
+    const input = shadow.getElementById('slimInput');
+    const save = shadow.getElementById('slimSave');
+    assert(shown(slim), 'clicking the captured pill opens the note prompt');
+    checkAnimation(slim, 'cb-toast-in', 'the note prompt');
+    checkTransition(save, 'the note Save button');
+    assert(shadow.activeElement === input, 'the note field receives focus');
+    input.value = 'Remember how the invented widget works';
+    save.click();
+    await until('the saved note', async () => (await stored()).some((m) => m.notes === input.value));
+    assertEqual((await stored()).map((m) => m.attempts.length), [1], 'the note is saved on the one captured record');
+  });
 
   test('21a9376: the confidence prompt fits a 400px window', async () => {
     await exam();
