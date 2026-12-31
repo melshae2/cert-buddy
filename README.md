@@ -44,7 +44,8 @@ and their saved records are left as they are.
 - **Shows whether your confidence is calibrated.** The full-tab view (⤢)
   compares how sure you said you were with how often you were actually right,
   shows accuracy by topic, and marks topics where your correct answers were
-  mostly memorized rather than understood.
+  mostly memorized rather than understood. **Show as table** switches the
+  confidence and session charts to tables.
 
 ## Install
 
