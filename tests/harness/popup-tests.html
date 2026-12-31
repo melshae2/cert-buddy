@@ -129,6 +129,89 @@
       button.textContent.startsWith('Review untagged questions')), 'the separate untagged-review button remains');
   });
 
+  test('#38: calibration and session charts can be read as tables', async () => {
+    const DAY = 86400000;
+    const answer = (confidence, outcome, i) =>
+      ({ fp: `invented-${confidence}-${i}`, ts: Date.now(), questionSnippet: Q, confidence, outcome });
+    const seeded = [
+      ...['correct', 'correct', 'incorrect'].map((o, i) => answer('knew', o, i)),
+      ...['incorrect', 'incorrect'].map((o, i) => answer('guessed', o, i)), // zero correct
+      answer('narrowed', 'correct', 0)
+    ];
+    // Twelve sessions, newest first, holding 1, 2, 3, 1, 2, 3... misses.
+    const sessions = [];
+    for (let s = 0; s < 12; s++) {
+      for (let i = 0; i <= s % 3; i++) {
+        const ts = Date.now() - s * DAY - 1000 - i;
+        sessions.push(miss(`s${s}-${i}`, { ts, attempts: [ts] }));
+      }
+    }
+    await popup(sessions, 'weak', '&view=full');
+    const db = await S.getAll();
+    await w.chrome.storage.local.set({ 'certbuddy.v1': { ...db, outcomes: seeded } });
+    // Turning saving off and on again redraws the dashboard from storage.
+    const redraw = async () => {
+      d.getElementById('savingBtn').click();
+      await settle();
+      d.getElementById('savingBtn').click();
+      d.getElementById('agree').click();
+      await settle();
+    };
+    await redraw();
+    await until('the insight cards', () => d.querySelectorAll('#insights [data-insight]').length === 2);
+
+    const button = (name) => d.querySelector(`#insights [data-insight="${name}"]`);
+    const view = (name, kind) => button(name).closest('.insight-card').querySelector(`[data-view="${kind}"]`);
+    const visible = (name) => ['chart', 'table'].filter((kind) => view(name, kind).getClientRects().length > 0);
+    const texts = (root, selector) => [...root.querySelectorAll(selector)].map((el) => el.textContent.trim());
+    const table = (name) => [...view(name, 'table').querySelectorAll('tbody tr')].map((tr) => texts(tr, 'th, td'));
+
+    for (const name of ['calibration', 'sessions']) {
+      assertEqual(visible(name), ['chart'], `${name}: only the chart is exposed at first`);
+      const names = () => [button(name).textContent, button(name).getAttribute('aria-label')];
+      const title = name === 'calibration' ? 'Confidence calibration' : 'Sessions timeline';
+      assertEqual(names(), ['Show as table', `Show as table: ${title}`], `${name}: the button offers the table`);
+      button(name).focus();
+      button(name).click();
+      assertEqual(visible(name), ['table'], `${name}: only the table is exposed after the switch`);
+      assertEqual(names(), ['Show as chart', `Show as chart: ${title}`], `${name}: the button now offers the chart`);
+      assert(d.activeElement === button(name), `${name}: the button keeps focus`);
+    }
+
+    assertEqual(table('calibration'), [
+      ['Knew it', '2', '3', '67%'], ['Between two', '1', '1', '100%'], ['Guessed', '0', '2', '0%']
+    ], 'calibration rows are complete, and zero correct shows as 0');
+    const calib = view('calibration', 'chart');
+    assertEqual(table('calibration').map(([label, , n, pct]) => [label, pct, `n=${n}`]),
+      [...calib.querySelectorAll('.calib-row')].map((row) => texts(row, '.calib-label, .calib-pct, .calib-n')),
+      'calibration values and order match the chart');
+
+    const timeline = view('sessions', 'chart');
+    assertEqual(table('sessions').map(([, n]) => n), ['1', '3', '2', '1', '3', '2', '1', '3', '2', '1'],
+      'the ten newest sessions are listed oldest first');
+    assertEqual(table('sessions'),
+      [...timeline.querySelectorAll('.session-col')].map((col) => [...texts(col, '.session-date'), ...texts(col, '.session-n')]),
+      'session values and order match the chart');
+    for (const name of ['calibration', 'sessions']) {
+      const el = view(name, 'table').querySelector('table');
+      assert(!!el.getAttribute('aria-label') && el.querySelectorAll('thead th[scope="col"]').length > 1 &&
+        el.querySelectorAll('tbody th[scope="row"]').length === el.querySelectorAll('tbody tr').length,
+        `${name}: the table has a name, column headers and row headers`);
+    }
+
+    await redraw();
+    assertEqual([visible('calibration'), visible('sessions')], [['table'], ['table']], 'a redraw keeps the chosen view');
+    assertEqual(button('sessions').textContent, 'Show as chart', 'and the matching button label');
+    button('calibration').click();
+    assertEqual([visible('calibration'), visible('sessions')], [['chart'], ['table']],
+      'switching one card back leaves the other alone');
+
+    await popup([miss('a')], 'weak', '&view=full');
+    assert(!d.querySelector('#insights [data-insight]'), 'no switch is offered while there is not enough data');
+    await popup([miss('a')], 'weak');
+    assert(d.getElementById('insights').hidden && !d.querySelector('#insights table'), 'the 400px popup has no insight tables');
+  });
+
   test('#81: Show full exposes each Recent card’s own expanded state', async () => {
     const longQuestion = 'Invented question about fictional widget settings and practice data. '.repeat(8);
     await popup([miss('long-a', { question: longQuestion + ' first' }),
