@@ -1486,6 +1486,41 @@
     },
 
     /**
+     * Why a topic is where it is in weakAreas(), for "Why here?". Every number
+     * comes from the two rankings themselves, so this can't disagree with them.
+     * weakAreas counts every miss and ignores rights, so a retake only shows in
+     * focusTopics: `focusBefore` is the topic's weight there without any right,
+     * `focusNow` with them. `uncounted` is how many retaken questions make no
+     * difference there (a memorized right). Pure.
+     * @returns {?{rank:number, of:number, misses:number, questions:number, repeats:number[],
+     *   guessed:number, tied:string[], retaken:number, uncounted:number, focusBefore:number,
+     *   focusNow:number}} null when the topic has no misses.
+     */
+    explainWeakArea(topic, misses, now = Date.now(), outcomes = []) {
+      const ranked = Store.weakAreas(misses);
+      const index = ranked.findIndex((r) => r.topic === topic);
+      if (index < 0) return null;
+      const { weight, questions } = ranked[index];
+      const focusOf = (rows) => Store.focusTopics(rows, now, outcomes).find((r) => r.topic === topic)?.weight || 0;
+      const withoutRights = (m) => ({ ...m, rights: [] });
+      const mine = misses.filter((m) => Array.isArray(m.topics) && m.topics.includes(topic));
+      const retaken = mine.filter((m) => m.rights?.length);
+      return {
+        rank: index + 1,
+        of: ranked.length,
+        misses: weight,
+        questions,
+        repeats: mine.map((m) => (m.attempts || [m.ts]).length).filter((n) => n > 1).sort((a, b) => b - a),
+        guessed: mine.filter((m) => m.shaky).length,
+        tied: ranked.filter((r) => r.weight === weight && r.topic !== topic).map((r) => r.topic),
+        retaken: retaken.length,
+        uncounted: retaken.filter((m) => focusOf([m]) === focusOf([withoutRights(m)])).length,
+        focusBefore: focusOf(mine.map(withoutRights)),
+        focusNow: focusOf(mine)
+      };
+    },
+
+    /**
      * Groups misses into study sessions by each miss's LATEST attempt
      * timestamp: sort those descending, and a gap of more than 90 minutes
      * between consecutive latest-attempts starts a new session. This is what

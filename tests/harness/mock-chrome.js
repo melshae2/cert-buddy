@@ -52,9 +52,17 @@
   // In-memory backing object for chrome.storage.local, exposed for
   // debugging/inspection from the page console. Fixtures start as a user who
   // has agreed to saving; add ?consent=none to start before the choice.
-  const backing = /[?&]consent=none\b/.test(location.search)
+  const initial = /[?&]consent=none\b/.test(location.search)
     ? {}
     : { 'certbuddy.consent': { v: 1, agreed: true } };
+  // Opt-in for reopening a popup against the SAME disposable mock store.
+  // The parent frame element survives navigation; its backing object does
+  // not use real extension storage, localStorage or sessionStorage.
+  const persistentFrame = new URLSearchParams(location.search).get('persist') === 'frame'
+    ? window.frameElement : null;
+  const backing = persistentFrame
+    ? (persistentFrame.__certBuddyMockStorage ||= initial)
+    : initial;
   globalThis.__certBuddyMockStorage = backing;
 
   const changeListeners = [];
@@ -98,7 +106,12 @@
     return {};
   }
 
+  let failNextSet = false;
   async function set(obj) {
+    if (failNextSet) {
+      failNextSet = false;
+      throw new Error('Simulated storage write failure');
+    }
     const changes = {};
     for (const k of Object.keys(obj || {})) {
       const oldValue = Object.prototype.hasOwnProperty.call(backing, k) ? clone(backing[k]) : undefined;
@@ -144,6 +157,7 @@
 
   if (!root.storage || typeof root.storage !== 'object') root.storage = {};
   if (!root.storage.local || typeof root.storage.local.get !== 'function') {
+    globalThis.__certBuddyMockFailNextSet = () => { failNextSet = true; };
     root.storage.local = {
       get, set, remove, clear,
       QUOTA_BYTES: 10 * 1024 * 1024,

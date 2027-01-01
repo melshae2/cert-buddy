@@ -58,8 +58,11 @@ definitely right.
 Open it over http and keep the tab in front. It shows pass/fail like
 `../test.html` and sets `window.__testSummary = {pass, fail, total}`. Each test
 is named after the fix it guards, and loads `popup-harness.html` or `exam.html`
-in a frame with a fresh mock store. The one console error about quota is the
-failed-save test refusing a write on purpose. The tagger panel only mounts in a
+in a frame with a fresh mock store. The popup quota error and the simulated capture
+write failure are intentional. To exercise the latter manually, call
+`__certBuddyMockFailNextSet()` in the fixture console before saving. The next
+mock `set` rejects without changing storage or notifying listeners. Save again
+to retry the same draft. The tagger panel only mounts in a
 frame at least 480px wide, so those tests widen the frame.
 
 Clicks and key presses are sent from script, so this does not prove the Tab
@@ -195,6 +198,11 @@ an un-seeded load.
   the "Not on Udemy — Enable logging here" bar. Try a non-Udemy,
   non-Tutorials-Dojo URL, e.g.:
   `popup-harness.html?tabUrl=https%3A%2F%2Fexample.com%2Fquiz`
+- `?persist=frame` — when loaded inside a same-origin iframe, reuses its
+  in-memory mock storage across navigations. The deletion regression (#63)
+  uses this to reopen the popup without reseeding, after canceling and then
+  confirming deletion. It never touches a real Chrome profile or browser
+  persistence; all other tests still get fresh mock stores.
 - `?seed=<json>` — a `encodeURIComponent()`-wrapped JSON object for the WHOLE
   `certbuddy.v1` storage record (same shape `Store.getAll()` returns:
   `{version, misses, outcomes, backups, settings}`), written before

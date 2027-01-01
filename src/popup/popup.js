@@ -151,7 +151,17 @@
     return `${Number((bytes / 1024 ** 2).toFixed(2))} MiB`;
   }
 
+  const shortcutHelp = $('shortcutHelp'), shortcutGuide = $('shortcutGuide');
   const storageHelp = $('storageHelp'), storageHint = $('storageHint');
+  // Native modal behavior keeps the dashboard inert and handles Escape; no
+  // shortcut listeners are added to the popup or the practice page.
+  shortcutHelp.addEventListener('click', () => {
+    if (shortcutGuide.open) return;
+    storageHint.hidden = true;
+    shortcutGuide.showModal();
+  });
+  $('shortcutClose').addEventListener('click', () => shortcutGuide.close());
+  shortcutGuide.addEventListener('close', () => shortcutHelp.focus());
   const showHint = () => { storageHint.hidden = false; };
   storageHelp.addEventListener('mouseenter', showHint);
   storageHelp.addEventListener('focus', showHint);
@@ -164,7 +174,7 @@
     if (!storageHelp.parentElement.matches(':hover')) storageHint.hidden = true;
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !storageHint.hidden) {
+    if (e.key === 'Escape' && !shortcutGuide.open && !storageHint.hidden) {
       e.preventDefault();
       storageHint.hidden = true;
     }
@@ -355,6 +365,47 @@
   }
 
   const WEAK_VISIBLE = 6;
+  // Topics whose "Why here?" is open. Kept across redraws, so marking a question
+  // "got it right" updates the explanation instead of closing it.
+  const whyOpen = new Set();
+
+  /** "a", "a and b", "a, b and 3 more" */
+  function listed(names, max = 3) {
+    const shown = names.length > max ? [...names.slice(0, max - 1), `${names.length - max + 1} more`] : names;
+    return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
+  }
+
+  /** The sentences behind "Why here?", from Store.explainWeakArea. */
+  function whyHere(topic) {
+    const why = Store.explainWeakArea(topic, misses, Date.now(), outcomes);
+    const count = (n, word, plural = word + 's') => `${n} ${n === 1 ? word : plural}`;
+    const lines = [
+      `Number ${why.rank} of ${why.of}, ordered by total misses: ${count(why.misses, 'miss', 'misses')} from ${count(why.questions, 'question')}.`
+    ];
+    if (why.repeats.length) {
+      const times = why.repeats.map((n) => `${n}×`);
+      lines.push(`Missed more than once: ${count(why.repeats.length, 'question')} (${listed(times, 5)}). Each miss counts.`);
+    }
+    if (why.guessed) {
+      lines.push(`Includes ${count(why.guessed, 'question')} you guessed right, which ${why.guessed === 1 ? 'counts' : 'count'} as a miss.`);
+    }
+    if (why.tied.length) {
+      lines.push(`Tied with ${listed(why.tied.map(Tax.label))}, so the order between them means nothing.`);
+    }
+
+    if (!why.retaken) {
+      lines.push('No question here is marked “got it right” yet.');
+      return lines;
+    }
+    lines.push(`You got ${count(why.retaken, 'question')} right on a retake. That does not move a topic in this list, which counts every miss.`);
+    if (why.uncounted < why.retaken) {
+      lines.push(`It does lower the topic in Study next, where recent misses weigh more: from ${why.focusBefore.toFixed(1)} to ${why.focusNow.toFixed(1)}.`);
+    }
+    if (why.uncounted) {
+      lines.push(`Not counted in Study next: ${count(why.uncounted, 'question')} you answered from memory.`);
+    }
+    return lines;
+  }
 
   function renderWeak() {
     const el = $('weakList');
@@ -373,7 +424,7 @@
       const catId = meta?.category || 'concept';
       const repeats = weight > questions;
       const btn = document.createElement('button');
-      btn.className = 'bar' + (i >= WEAK_VISIBLE ? ' bar-overflow' : '');
+      btn.className = 'bar';
       btn.innerHTML = `
         <div class="fill" style="width:${Math.round((weight / max) * 100)}%"></div>
         <div class="row">
@@ -384,7 +435,31 @@
           repeats ? ` · ${questions} question${questions > 1 ? 's' : ''}, ${weight} misses` : ''
         }</div>`;
       btn.addEventListener('click', () => filterRecent({ topic }));
-      el.appendChild(btn);
+
+      const why = document.createElement('button');
+      why.type = 'button';
+      why.className = 'link why-toggle';
+      why.textContent = 'Why here?';
+      why.setAttribute('aria-label', `Why here? ${Tax.label(topic)}`);
+      const panel = document.createElement('div');
+      panel.className = 'why-panel';
+      panel.id = `why-${i}`;
+      why.setAttribute('aria-controls', panel.id);
+      const show = (open) => {
+        panel.innerHTML = open ? whyHere(topic).map((line) => `<p>${esc(line)}</p>`).join('') : '';
+        panel.hidden = !open;
+        why.setAttribute('aria-expanded', String(open));
+      };
+      show(whyOpen.has(topic));
+      why.addEventListener('click', () => {
+        if (!whyOpen.delete(topic)) whyOpen.add(topic);
+        show(whyOpen.has(topic));
+      });
+
+      const row = document.createElement('div');
+      row.className = 'weak-row' + (i >= WEAK_VISIBLE ? ' bar-overflow' : '');
+      row.append(btn, why, panel);
+      el.appendChild(row);
     });
 
     if (ranked.length > WEAK_VISIBLE) {
@@ -573,6 +648,44 @@
   const insightCardShell = (title, bodyHtml) =>
     `<section class="insight-card"><div class="minihead"><span class="label">${esc(title)}</span></div>${bodyHtml}</section>`;
 
+  // Insight cards the reader switched to a table, kept across redraws.
+  const insightTables = new Set();
+  const switchLabel = (asTable) => (asTable ? 'Show as chart' : 'Show as table');
+
+  /**
+   * A chart and the same numbers as a table, with a button to swap them. The
+   * other view is always `hidden`, so assistive tech never reads both. Pass
+   * rows in the chart's order; the first cell of each is its row header.
+   */
+  function chartOrTable(id, title, chartHtml, headings, rows) {
+    const asTable = insightTables.has(id);
+    return `
+      <div data-view="chart"${asTable ? ' hidden' : ''}>${chartHtml}</div>
+      <div data-view="table"${asTable ? '' : ' hidden'}>
+        <table class="time-table" aria-label="${esc(title)}">
+          <thead><tr>${headings.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map(([head, ...cells]) =>
+            `<tr><th scope="row">${esc(head)}</th>${cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`
+          ).join('')}</tbody>
+        </table>
+      </div>
+      <button type="button" class="show-more" data-insight="${esc(id)}" data-title="${esc(title)}"
+        aria-label="${switchLabel(asTable)}: ${esc(title)}">${switchLabel(asTable)}</button>`;
+  }
+
+  $('insights').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-insight]');
+    if (!btn) return;
+    const asTable = !insightTables.delete(btn.dataset.insight);
+    if (asTable) insightTables.add(btn.dataset.insight);
+    // Swap in place rather than redraw, so the button keeps focus.
+    const card = btn.closest('.insight-card');
+    card.querySelector('[data-view="chart"]').hidden = asTable;
+    card.querySelector('[data-view="table"]').hidden = !asTable;
+    btn.textContent = switchLabel(asTable);
+    btn.setAttribute('aria-label', `${switchLabel(asTable)}: ${btn.dataset.title}`);
+  });
+
   /**
    * Card 1 — for each confidence level with outcomes on file, % of those
    * outcomes that were actually correct, plus n. The point: "knew it"
@@ -614,7 +727,13 @@
 
     return insightCardShell(
       'Confidence calibration',
-      `<div class="calib-chart">${bars}</div><p class="insight-takeaway">${esc(takeaway)}</p>`
+      chartOrTable(
+        'calibration',
+        'Confidence calibration',
+        `<div class="calib-chart">${bars}</div>`,
+        ['Confidence', 'Correct', 'Answers', 'Accuracy'],
+        rows.map((r) => [CONFIDENCE_LABELS[r.level], r.correct, r.n, `${r.pct}%`])
+      ) + `<p class="insight-takeaway">${esc(takeaway)}</p>`
     );
   }
 
@@ -725,7 +844,16 @@
       })
       .join('');
 
-    return insightCardShell('Sessions timeline', `<div class="sessions-chart">${cols}</div>`);
+    return insightCardShell(
+      'Sessions timeline',
+      chartOrTable(
+        'sessions',
+        'Sessions timeline',
+        `<div class="sessions-chart">${cols}</div>`,
+        ['Session', 'Misses'],
+        shown.map((s) => [fmtMonthDay(s.end), s.misses.length])
+      )
+    );
   }
 
   function renderInsights() {
