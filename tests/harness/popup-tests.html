@@ -498,6 +498,78 @@
     assert(d.querySelector('#recentList .editing') && !shown(id('filterbar')), 'triage still opens a record the filter had hidden');
   });
 
+  test('#49: confident mistakes are listed by rating and open their saved miss', async () => {
+    const outcome = (fp, result, confNum, extra) => ({
+      id: 'o-' + fp, fp, outcome: result, confNum, questionSnippet: `${Q}, snippet ${fp}`, ts: Date.now() - 60000, ...extra
+    });
+    const mistakes = () => [...d.querySelectorAll('#mistakeList .mistake')];
+    const named = () => mistakes().map((li) => li.querySelector('.mistake-q').textContent.replace(/.*snippet /, ''));
+    const leftOut = () => d.querySelector('#mistakeList .insight-takeaway')?.textContent || '';
+    const rating = () => d.getElementById('mistakeRating');
+    const choose = (n) => { rating().value = String(n); rating().dispatchEvent(new w.Event('change', { bubbles: true })); };
+
+    await popup([miss('linked', { fp: 'linked', topics: ['s3'] })], 'weak', '&view=full', undefined, [
+      outcome('linked', 'incorrect', 9, { ts: Date.now() - 1000 }), outcome('gone', 'incorrect', 8),
+      outcome('unsure', 'incorrect', 6, { ts: Date.now() - 90000 }), outcome('sure-right', 'correct', 10),
+      outcome('no-rating', 'incorrect', null), outcome('right-no-rating', 'correct', null)
+    ]);
+    await until('the mistakes card', () => mistakes().length);
+    assertEqual([rating().value, named()], ['8', ['linked', 'gone']], 'ratings of 8 or higher show first, newest first');
+    assert(mistakes()[0].textContent.includes('9/10') && mistakes()[0].textContent.includes('S3'), 'a mistake shows its rating and the topics of its saved miss');
+    assertEqual(leftOut(), '1 wrong answer has no 1-10 rating and is left out.', 'the unrated wrong answer is counted, the unrated right one is not');
+    assertEqual(mistakes().map((li) => !!li.querySelector('button')), [true, false], 'only a mistake with a saved miss links to it');
+    assert(mistakes()[1].textContent.includes('No saved miss'), 'a mistake without one says so');
+    assertEqual(unnamed(d.getElementById('insights')), [], 'the rating has a label');
+
+    rating().focus();
+    choose(5);
+    assertEqual(named(), ['linked', 'gone', 'unsure'], 'a lower rating adds the 6');
+    assert(d.activeElement === rating(), 'the rating keeps focus');
+    choose(10);
+    assertEqual([named(), d.querySelector('#mistakeList .empty')?.textContent], [[], 'No wrong answers with this rating.'],
+      'a correct answer rated 10 never enters the list');
+    assertEqual(leftOut(), '1 wrong answer has no 1-10 rating and is left out.', 'the count stays when the list is empty');
+
+    choose(8);
+    d.getElementById('search').value = 'nothing like it';
+    mistakes()[0].querySelector('button').click();
+    assertEqual([d.getElementById('tab-recent').hidden, d.activeElement.dataset.id, d.getElementById('search').value], [false, 'linked', ''],
+      'the link opens the saved miss in Recent and moves focus there');
+
+    // More mistakes than fit, and a saved miss far down the Recent list.
+    const many = Array.from({ length: 7 }, (_, i) => outcome('m' + i, 'incorrect', 8, { ts: Date.now() - i * 1000 }));
+    await popup([miss('m6', { fp: 'm6' })], 'weak', '&view=full', undefined, many);
+    await until('the mistakes card', () => mistakes().length);
+    const more = () => d.getElementById('mistakesMore');
+    assertEqual([named().length, more().textContent, more().getAttribute('aria-expanded')], [5, 'show all 7', 'false'], 'five show at first');
+    more().click();
+    assertEqual([named(), more().textContent, more().getAttribute('aria-expanded'), d.activeElement === more()],
+      [['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6'], 'show fewer', 'true', true], 'the button shows the rest and keeps focus');
+    assertEqual(leftOut(), '', 'nothing is said when every wrong answer has a rating');
+    choose(9);
+    choose(8);
+    assertEqual(named().length, 5, 'another rating starts with five again');
+
+    const db = await S.getAll();
+    const older = Array.from({ length: 230 }, (_, i) => miss('old' + i, { fp: 'old' + i, ts: Date.now() - 5000 - i }));
+    await w.chrome.storage.local.set({ 'certbuddy.v1': { ...db, misses: [...older, ...db.misses] } });
+    d.getElementById('savingBtn').click();
+    await settle();
+    d.getElementById('savingBtn').click();
+    d.getElementById('agree').click();
+    await until('the longer list', () => d.getElementById('statTotal').textContent === '231');
+    more().click();
+    mistakes()[6].querySelector('button').click();
+    assertEqual(d.activeElement.dataset.id, 'm6', 'a saved miss below the first 200 is found too');
+
+    await popup([], null, '&view=full', undefined, [outcome('only', 'incorrect', null), outcome('only2', 'incorrect', null)]);
+    await until('the mistakes card', () => d.getElementById('mistakeList'));
+    assertEqual([d.querySelector('#mistakeList .empty').textContent, leftOut()],
+      ['No wrong answers with a 1-10 rating yet.', '2 wrong answers have no 1-10 rating and are left out.'], 'without ratings the card says why it is empty');
+    await popup([miss('a', { fp: 'a' })], 'weak', '', undefined, [outcome('a', 'incorrect', 9)]);
+    assert(!d.getElementById('mistakeList'), 'the 400px popup has no mistakes card');
+  });
+
   test('#51: Why here? explains the place of a topic and follows a retake', async () => {
     const now = Date.now();
     await popup([

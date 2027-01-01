@@ -96,6 +96,12 @@ misses, the questions missed more than once, and ties. Getting a question right
 later does not change this order, which counts every miss. It lowers the topic
 in **Study next**, and the explanation shows by how much.
 
+In the full-tab dashboard, **Confident mistakes** lists the questions you got
+wrong although you rated your confidence 8 or higher, newest first. Choose
+another rating to see more or fewer. **Open saved miss** shows the question in
+**Recent**. Wrong answers without a 1-10 rating are left out, and the card says
+how many.
+
 In **Weak areas**, open **Where time went** to see the median answer time and
 number of samples for each topic, slowest first. It uses your saved questions,
 one time per question, and a question with several topics counts toward each.

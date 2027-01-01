@@ -618,6 +618,19 @@ main { padding: 12px 14px 18px; }
   color: var(--muted); text-align: right;
 }
 
+/* Confident mistakes: a rating to choose, then one wrong answer per row. */
+.mistake-rating { display: block; margin-bottom: 9px; font-size: 11.5px; color: var(--muted); }
+.mistake-rating select {
+  margin-left: 4px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--fg); font: inherit;
+}
+.mistake-rating select:focus-visible, .mistake .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mistakes { list-style: none; margin: 0; padding: 0; }
+.mistake { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.mistake-meta { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+.mistake-meta b { color: var(--danger); }
+.mistake-q { display: block; margin: 3px 0; font-size: 12px; }
+
 /* Accuracy by topic: stacked correct/incorrect bar per topic. */
 .topic-chart { display: flex; flex-direction: column; gap: 9px; }
 .topic-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 34px; align-items: center; gap: 8px; }

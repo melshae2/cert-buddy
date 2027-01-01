@@ -737,6 +737,83 @@
     );
   }
 
+  const missesByFp = () => new Map(misses.filter((m) => m.fp).map((m) => [m.fp, m]));
+  /** An outcome's topics: those of its saved miss, else what its question text suggests. */
+  const outcomeTopics = (o, linked) =>
+    linked && linked.topics && linked.topics.length
+      ? linked.topics
+      : Tax.detectWeighted({ question: o.questionSnippet }).apply;
+
+  // Kept across redraws, like insightTables.
+  let mistakeRating = 8;
+  let allMistakes = false;
+  const MISTAKES_SHOWN = 5;
+
+  /**
+   * Wrong answers you were sure of. Uses the 1-10 rating only, so incorrect
+   * outcomes without one are counted below the list instead.
+   */
+  function renderMistakesCard() {
+    const options = [5, 6, 7, 8, 9, 10]
+      .map((n) => `<option value="${n}"${n === mistakeRating ? ' selected' : ''}>${n}${n < 10 ? ' or higher' : ''}</option>`)
+      .join('');
+    return insightCardShell(
+      'Confident mistakes',
+      `<label class="mistake-rating">You rated your confidence <select id="mistakeRating">${options}</select></label>
+      <div id="mistakeList">${mistakesHtml()}</div>`
+    );
+  }
+
+  function mistakesHtml() {
+    const { items, rated, unrated } = Store.confidentMistakes(outcomes, mistakeRating);
+    const missByFp = missesByFp();
+    const shown = allMistakes ? items : items.slice(0, MISTAKES_SHOWN);
+    const rows = shown.map((o) => {
+      const linked = missByFp.get(o.fp);
+      const topics = (outcomeTopics(o, linked) || []).map(Tax.label).join(', ');
+      const question = truncate(o.questionSnippet || (linked && linked.question) || 'Question text not saved', 110);
+      return `
+        <li class="mistake">
+          <span class="mistake-meta"><b>${o.confNum}/10</b> · ${esc(fmtDate(o.ts))}${topics ? ` · ${esc(topics)}` : ''}</span>
+          <span class="mistake-q">${esc(question)}</span>
+          ${linked
+            ? `<button type="button" class="link" data-mistake="${esc(linked.id)}" aria-label="Open saved miss: ${esc(question)}">Open saved miss</button>`
+            : '<span class="mistake-meta">No saved miss</span>'}
+        </li>`;
+    });
+    const list = rows.length
+      ? `<ul class="mistakes">${rows.join('')}</ul>`
+      : `<div class="empty">${rated ? 'No wrong answers with this rating.' : 'No wrong answers with a 1-10 rating yet.'}</div>`;
+    const more = items.length > MISTAKES_SHOWN
+      ? `<button type="button" class="show-more" id="mistakesMore" aria-expanded="${allMistakes}">${allMistakes ? 'show fewer' : `show all ${items.length}`}</button>`
+      : '';
+    const left = unrated
+      ? `<p class="insight-takeaway">${unrated} wrong answer${unrated === 1 ? ' has' : 's have'} no 1-10 rating and ${unrated === 1 ? 'is' : 'are'} left out.</p>`
+      : '';
+    return list + more + left;
+  }
+
+  $('insights').addEventListener('change', (e) => {
+    if (e.target.id !== 'mistakeRating') return;
+    mistakeRating = Number(e.target.value);
+    allMistakes = false;
+    $('mistakeList').innerHTML = mistakesHtml();
+  });
+  $('insights').addEventListener('click', (e) => {
+    if (e.target.id === 'mistakesMore') {
+      allMistakes = !allMistakes;
+      $('mistakeList').innerHTML = mistakesHtml();
+      $('mistakesMore').focus();
+      return;
+    }
+    const open = e.target.closest('[data-mistake]');
+    const card = open && showInRecent(open.dataset.mistake);
+    if (card) {
+      card.tabIndex = -1;
+      card.focus();
+    }
+  });
+
   /**
    * Card 2 — per-topic correct/incorrect split across outcomes. Topic comes
    * from the MISS record sharing the outcome's fp (the same question,
@@ -751,17 +828,11 @@
       return insightCardShell('Accuracy by topic', insightEmptyHtml());
     }
 
-    const missByFp = new Map();
-    for (const m of misses) if (m.fp) missByFp.set(m.fp, m);
-
+    const missByFp = missesByFp();
     const tally = new Map(); // topic -> { correct, incorrect, memorizedCorrect }
     for (const o of outcomes) {
       if (!o) continue;
-      const linked = o.fp ? missByFp.get(o.fp) : null;
-      const topics =
-        linked && linked.topics && linked.topics.length
-          ? linked.topics
-          : Tax.detectWeighted({ question: o.questionSnippet }).apply;
+      const topics = outcomeTopics(o, missByFp.get(o.fp));
       if (!topics || !topics.length) continue;
       const isCorrect = o.outcome === 'correct';
       for (const t of topics) {
@@ -863,7 +934,7 @@
       el.innerHTML = '';
       return;
     }
-    el.innerHTML = renderCalibrationCard() + renderTopicAccuracyCard() + renderSessionsCard();
+    el.innerHTML = renderCalibrationCard() + renderMistakesCard() + renderTopicAccuracyCard() + renderSessionsCard();
     el.hidden = false;
   }
 
@@ -997,14 +1068,22 @@
     }
   }
 
+  /** Show a saved miss in the Recent tab, however far down the list it is. */
+  function showInRecent(id) {
+    $('search').value = '';
+    filterRecent();
+    const index = misses.findIndex((m) => m.id === id);
+    if (index >= recentLimit) renderRecent(index + 1);
+    const card = [...document.querySelectorAll('#recentList .card')].find((c) => c.dataset.id === id);
+    if (card) card.scrollIntoView({ block: 'center' });
+    return card;
+  }
+
   /** Jump to a card in the Recent tab and open its inline editor — the
    *  debrief's [triage] action. */
   function openInlineEditorFor(id) {
-    $('search').value = '';
-    filterRecent();
-    const card = [...document.querySelectorAll('#recentList .card')].find((c) => c.dataset.id === id);
+    const card = showInRecent(id);
     if (!card) return;
-    card.scrollIntoView({ block: 'center' });
     const editBtn = card.querySelector('[data-act="edit"]');
     if (editBtn) editBtn.click();
   }
