@@ -87,6 +87,11 @@ question. The tabs below hold your weak areas, a searchable list of every
 record, and your data. In **Weak areas**, select a topic, or a reason under
 **Why you miss them**, to see only those questions in **Recent**.
 
+Select **Why here?** beside a topic to see what puts it in its place: the total
+misses, the questions missed more than once, and ties. Getting a question right
+later does not change this order, which counts every miss. It lowers the topic
+in **Study next**, and the explanation shows by how much.
+
 In **Weak areas**, open **Where time went** to see the median answer time and
 number of samples for each topic, slowest first. It uses your saved questions,
 one time per question, and a question with several topics counts toward each.

@@ -355,6 +355,47 @@
   }
 
   const WEAK_VISIBLE = 6;
+  // Topics whose "Why here?" is open. Kept across redraws, so marking a question
+  // "got it right" updates the explanation instead of closing it.
+  const whyOpen = new Set();
+
+  /** "a", "a and b", "a, b and 3 more" */
+  function listed(names, max = 3) {
+    const shown = names.length > max ? [...names.slice(0, max - 1), `${names.length - max + 1} more`] : names;
+    return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
+  }
+
+  /** The sentences behind "Why here?", from Store.explainWeakArea. */
+  function whyHere(topic) {
+    const why = Store.explainWeakArea(topic, misses, Date.now(), outcomes);
+    const count = (n, word, plural = word + 's') => `${n} ${n === 1 ? word : plural}`;
+    const lines = [
+      `Number ${why.rank} of ${why.of}, ordered by total misses: ${count(why.misses, 'miss', 'misses')} from ${count(why.questions, 'question')}.`
+    ];
+    if (why.repeats.length) {
+      const times = why.repeats.map((n) => `${n}×`);
+      lines.push(`Missed more than once: ${count(why.repeats.length, 'question')} (${listed(times, 5)}). Each miss counts.`);
+    }
+    if (why.guessed) {
+      lines.push(`Includes ${count(why.guessed, 'question')} you guessed right, which ${why.guessed === 1 ? 'counts' : 'count'} as a miss.`);
+    }
+    if (why.tied.length) {
+      lines.push(`Tied with ${listed(why.tied.map(Tax.label))}, so the order between them means nothing.`);
+    }
+
+    if (!why.retaken) {
+      lines.push('No question here is marked “got it right” yet.');
+      return lines;
+    }
+    lines.push(`You got ${count(why.retaken, 'question')} right on a retake. That does not move a topic in this list, which counts every miss.`);
+    if (why.uncounted < why.retaken) {
+      lines.push(`It does lower the topic in Study next, where recent misses weigh more: from ${why.focusBefore.toFixed(1)} to ${why.focusNow.toFixed(1)}.`);
+    }
+    if (why.uncounted) {
+      lines.push(`Not counted in Study next: ${count(why.uncounted, 'question')} you answered from memory.`);
+    }
+    return lines;
+  }
 
   function renderWeak() {
     const el = $('weakList');
@@ -373,7 +414,7 @@
       const catId = meta?.category || 'concept';
       const repeats = weight > questions;
       const btn = document.createElement('button');
-      btn.className = 'bar' + (i >= WEAK_VISIBLE ? ' bar-overflow' : '');
+      btn.className = 'bar';
       btn.innerHTML = `
         <div class="fill" style="width:${Math.round((weight / max) * 100)}%"></div>
         <div class="row">
@@ -384,7 +425,31 @@
           repeats ? ` · ${questions} question${questions > 1 ? 's' : ''}, ${weight} misses` : ''
         }</div>`;
       btn.addEventListener('click', () => filterRecent({ topic }));
-      el.appendChild(btn);
+
+      const why = document.createElement('button');
+      why.type = 'button';
+      why.className = 'link why-toggle';
+      why.textContent = 'Why here?';
+      why.setAttribute('aria-label', `Why here? ${Tax.label(topic)}`);
+      const panel = document.createElement('div');
+      panel.className = 'why-panel';
+      panel.id = `why-${i}`;
+      why.setAttribute('aria-controls', panel.id);
+      const show = (open) => {
+        panel.innerHTML = open ? whyHere(topic).map((line) => `<p>${esc(line)}</p>`).join('') : '';
+        panel.hidden = !open;
+        why.setAttribute('aria-expanded', String(open));
+      };
+      show(whyOpen.has(topic));
+      why.addEventListener('click', () => {
+        if (!whyOpen.delete(topic)) whyOpen.add(topic);
+        show(whyOpen.has(topic));
+      });
+
+      const row = document.createElement('div');
+      row.className = 'weak-row' + (i >= WEAK_VISIBLE ? ' bar-overflow' : '');
+      row.append(btn, why, panel);
+      el.appendChild(row);
     });
 
     if (ranked.length > WEAK_VISIBLE) {

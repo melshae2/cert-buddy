@@ -917,6 +917,46 @@
   assert(JSON.stringify(Store.weakAreas([{topics: ['ec2'], attempts: [1,2]}, {}, {topics:[' ']}])) ===
     JSON.stringify([{topic:'ec2', weight:2, questions:1}]), 'Untagged questions leave weighted rankings intact');
 
+  group('explainWeakArea: why a topic is where it is');
+  {
+    const NOW = 2000000000000;
+    const DAY = 86400000;
+    const rec = (id, topics, attempts, extra) => ({ id, fp: 'fp-' + id, ts: attempts[0], topics, attempts, rights: [], ...extra });
+    const same = (actual, expected, label) => assertEqual(JSON.stringify(actual), JSON.stringify(expected), label);
+    const records = [
+      rec('a', ['s3'], [NOW, NOW, NOW]), rec('b', ['s3', 'iam'], [NOW, NOW]), rec('c', ['s3'], [NOW], { shaky: true }),
+      rec('d', ['ec2'], [NOW]), rec('e', ['ec2'], [NOW]), rec('f', ['lambda'], [NOW]), { ...rec('g', [], [NOW]), topics: undefined }
+    ];
+    const before = JSON.stringify(records);
+    const why = (topic, rows = records, outcomes) => Store.explainWeakArea(topic, rows, NOW, outcomes);
+
+    const ranked = Store.weakAreas(records);
+    same(ranked.map((r) => r.topic), ['s3', 'ec2', 'iam', 'lambda'], 'the made-up records rank as expected');
+    for (const [i, r] of ranked.entries()) {
+      same([why(r.topic).rank, why(r.topic).of, why(r.topic).misses, why(r.topic).questions], [i + 1, 4, r.weight, r.questions],
+        `position and counts match weakAreas: ${r.topic}`);
+    }
+    same([why('s3').repeats, why('ec2').repeats], [[3, 2], []], 'repeat misses are listed per question, most first');
+    same([why('s3').guessed, why('ec2').guessed], [1, 0], 'guessed-right questions are counted apart');
+    same([why('ec2').tied, why('iam').tied, why('s3').tied, why('lambda').tied], [['iam'], ['ec2'], [], []], 'only equal totals are a tie');
+    assertEqual(why('kms'), null, 'a topic without misses has no explanation');
+
+    // A retake: d was missed two weeks ago and got right today.
+    const retake = [rec('d', ['ec2'], [NOW - 14 * DAY], { rights: [NOW - 28 * DAY] }), rec('e', ['ec2', 'iam'], [NOW])];
+    const ec2 = why('ec2', retake);
+    same([ec2.rank, ec2.misses], [why('ec2', retake.map((m) => ({ ...m, rights: [] }))).rank, 2], 'a retake changes neither place nor total');
+    same([ec2.retaken, ec2.uncounted], [1, 0], 'the retaken question is counted');
+    assertClose(ec2.focusBefore, 1.5, 0.0001, 'Study next without the retake: 0.5 + 1');
+    assertClose(ec2.focusNow, 1.25, 0.0001, 'Study next with it: 0.25 + 1');
+    assertEqual(ec2.focusNow, Store.focusTopics(retake, NOW).find((t) => t.topic === 'ec2').weight, 'and that is the weight focusTopics gives');
+    same([why('iam', retake).retaken, why('iam', retake).focusBefore], [0, 1], "another topic's retake is left out");
+
+    const memorized = why('ec2', retake, [{ fp: 'fp-d', confidence: 'memorized' }]);
+    same([memorized.retaken, memorized.uncounted, memorized.focusBefore, memorized.focusNow], [1, 1, 1.5, 1.5],
+      'a memorized right is counted as a retake that makes no difference');
+    assertEqual(JSON.stringify(records), before, 'the records are left as they were');
+  }
+
   group('topic-only CSV study summary');
   {
     const header = 'Topic,Unique missed questions,Missed attempts\r\n';
