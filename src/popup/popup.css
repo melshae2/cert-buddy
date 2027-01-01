@@ -124,6 +124,28 @@ h1.wordmark .cursor {
 
 .sub { margin: 2px 0 0; font-size: 11px; color: var(--muted); font-family: var(--mono); }
 
+.link.shortcut-trigger { margin-top: 5px; padding-block: 3px; }
+.shortcut-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shortcut-guide {
+  width: 340px; max-width: calc(100% - 24px); max-height: calc(100% - 24px);
+  margin: auto; padding: 14px; overflow: auto;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--raised); color: var(--fg);
+  box-shadow: 0 8px 24px rgba(0,0,0,.18);
+}
+.shortcut-guide::backdrop { background: rgba(0,0,0,.45); }
+.shortcut-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shortcut-heading h2 { margin: 0; font: 700 15px/1.35 var(--mono); }
+.shortcut-guide p { margin: 10px 0; color: var(--muted); }
+.shortcut-guide dl { margin: 0; }
+.shortcut-guide dt { margin-top: 12px; font-weight: 600; line-height: 1.9; }
+.shortcut-guide dd { margin: 3px 0 0; }
+.shortcut-guide kbd {
+  padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--bg); color: var(--fg); font: 12px var(--mono);
+  white-space: nowrap;
+}
+
 .ghost {
   border: 0; background: transparent; color: var(--muted);
   font-size: 15px; cursor: pointer; padding: 2px 6px; border-radius: 6px;
@@ -289,8 +311,20 @@ h2.minihead::after { content: none; } /* a plain heading does not expand */
 .bar .count { color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .bar .cat { position: relative; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 2px; }
 
-.bar.bar-overflow { display: none; }
-.list.expanded .bar.bar-overflow { display: block; }
+/* A topic's bar with its "Why here?" beside it and the answer underneath. */
+.weak-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.weak-row .bar { flex: 1; min-width: 0; }
+.why-toggle { flex: none; }
+.why-panel {
+  flex-basis: 100%; margin-top: 4px; padding: 8px 10px; border-left: 2px solid var(--accent);
+  font-size: 12px; line-height: 1.45;
+}
+.why-panel[hidden] { display: none; }
+.why-panel p { margin: 0; }
+.why-panel p + p { margin-top: 5px; }
+
+.weak-row.bar-overflow { display: none; }
+.list.expanded .weak-row.bar-overflow { display: flex; }
 
 .show-more {
   border: 0; background: transparent; color: var(--muted);
@@ -560,6 +594,11 @@ main { padding: 12px 14px 18px; }
   font-size: 11.5px; color: var(--muted); margin: 10px 0 0; padding-top: 8px;
   border-top: 1px solid var(--line);
 }
+
+/* Chart/table switch. The row headers have no category dot to indent for. */
+.insight-card .time-table tbody th { padding-left: 4px; text-indent: 0; }
+.insight-card .show-more { margin-top: 6px; padding: 4px 0; }
+.insight-card .show-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Confidence calibration: one horizontal bar per confidence level. */
 .calib-chart { display: flex; flex-direction: column; gap: 9px; }

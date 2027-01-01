@@ -17,7 +17,7 @@
 <div id="harnessBar">popup-harness: loading&hellip;</div>
 <div id="popup-mount">(loading real popup.html markup&hellip;)</div>
 
-<script src="mock-chrome.js?v=2102"></script>
+<script src="mock-chrome.js?v=2103"></script>
 <script>
 /**
  * Assembles the real popup UI (markup from src/popup/popup.html, styles
@@ -26,7 +26,7 @@
  * extension ships loads Store/Tax and renders the dashboard against
  * chrome.storage.local's in-memory mock instead of a real browser profile.
  *
- * Query params (both optional):
+ * Query params (optional):
  *   ?tabUrl=<url>   installs a fake chrome.tabs/chrome.scripting so popup.js's
  *                   checkActiveTab() sees an "active tab" at that URL — lets
  *                   you exercise the "Not on Udemy — Enable logging here" bar
@@ -40,6 +40,9 @@
  *                   into the mock storage BEFORE popup.js's own load() runs,
  *                   so the dashboard renders pre-seeded data instead of the
  *                   first-run empty state.
+ *
+ *   ?persist=frame  keep the disposable mock store on the parent iframe
+ *                   across navigation (see mock-chrome.js).
  *
  * See README.md in this directory for ready-made seed examples.
  */

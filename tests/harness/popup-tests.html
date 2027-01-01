@@ -81,9 +81,9 @@
     exam: 'INV-C01', host: 'example.test', yourAnswer: 'blue widget', correctAnswer: 'green widget',
     topics: ['ec2'], triaged: true, ...extra
   });
-  async function popup(misses, tab = 'recent', query = '', settings) {
+  async function popup(misses, tab = 'recent', query = '', settings, outcomes) {
     frame.style.width = '400px';
-    const seed = { version: 2, misses, settings };
+    const seed = { version: 2, misses, settings, outcomes };
     await open('popup-harness.html?r=' + Math.random() + '&seed=' + encodeURIComponent(JSON.stringify(seed)) + query);
     await until('the popup', () => w.__popupHarnessReady &&
       d.getElementById('statTotal').textContent === String(misses.length) &&
@@ -107,15 +107,66 @@
   const test = (name, fn) => tests.push({ name, fn });
 
   // ---- popup ------------------------------------------------------------
+  test('#37: shortcut reference is read-only, modal and keyboard dismissible', async () => {
+    await popup([miss('shortcut')]);
+    const opener = d.getElementById('shortcutHelp');
+    const guide = d.getElementById('shortcutGuide');
+    const close = d.getElementById('shortcutClose');
+    const search = d.getElementById('search');
+    assert(!guide.open && guide.getClientRects().length === 0, 'shortcut guide starts closed');
+    assertEqual(opener.textContent.trim(), 'Keyboard shortcuts', 'opener has a clear visible label');
+    assertEqual(opener.getAttribute('aria-haspopup'), 'dialog', 'opener announces the dialog');
+    assertEqual(guide.getAttribute('aria-labelledby'), 'shortcutTitle', 'modal has an accessible heading');
+    assertEqual([...guide.querySelectorAll('kbd')].map((key) => key.textContent),
+      ['1', '9', '0', 'N', 'Option', 'M', 'Alt', 'M'], 'guide covers confidence, notes and both platform keys');
+    assert(guide.textContent.includes('0 means 10') && guide.textContent.includes('macOS') &&
+      guide.textContent.includes('Windows / Linux'), 'guide explains zero and identifies the platforms');
+    const known = await S.getMisses();
+    search.focus();
+    for (const [key, options] of [['1', {}], ['0', {}], ['n', {}], ['m', { altKey: true }]]) {
+      const event = new w.KeyboardEvent('keydown', { key, ...options, bubbles: true, cancelable: true });
+      assert(search.dispatchEvent(event), `typing ${key} in dashboard search is not intercepted`);
+    }
+    assert(!guide.open, 'typing shortcut keys does not open the reference');
+
+    opener.focus();
+    opener.click();
+    assert(guide.open && guide.matches(':modal'), 'reference opens as a native modal');
+    assertEqual(d.activeElement.id, 'shortcutClose', 'initial focus goes to Close');
+    search.focus();
+    assertEqual(d.activeElement.id, 'shortcutClose', 'modal prevents focus on the dashboard behind it');
+    const rect = guide.getBoundingClientRect();
+    assert(rect.left >= 0 && rect.right <= w.innerWidth && rect.top >= 0 && rect.bottom <= w.innerHeight,
+      'modal fits inside the 400px popup');
+    assert(guide.scrollWidth <= guide.clientWidth, 'guide does not require horizontal scrolling');
+    // requestClose exercises the same native cancel/close path as Escape.
+    guide.requestClose();
+    await until('focus restored after dismissal', () => !guide.open && d.activeElement === opener);
+    assertEqual(d.activeElement.id, 'shortcutHelp', 'dismissal restores focus to the opener');
+    opener.click();
+    close.click();
+    await until('focus restored after Close', () => !guide.open && d.activeElement === opener);
+    assert(!guide.open && d.activeElement === opener, 'visible Close also restores focus');
+    assertEqual(await S.getMisses(), known, 'reading the shortcut reference does not change study records');
+
+    await popup([miss('shortcut-full')], 'recent', '&view=full');
+    d.getElementById('shortcutHelp').click();
+    assert(d.getElementById('shortcutGuide').matches(':modal'), 'reference also opens in the full dashboard');
+    d.getElementById('shortcutClose').click();
+  });
+
   test('#83: Weak areas announces its expanded state only when a toggle exists', async () => {
     const topicIds = ['iam', 'sts', 'organizations', 'identity-center', 'cognito', 'ram', 'control-tower'];
     await popup(topicIds.map((topic, i) => miss('topic-' + i, { topics: [topic] })), 'weak');
     const toggle = () => d.querySelector('#weakList .show-more[aria-expanded]');
     assert(!!toggle(), 'seven ranked topics show an expansion button');
     assertEqual(toggle()?.getAttribute('aria-expanded'), 'false', 'the collapsed button announces false');
+    const visible = () => [...d.querySelectorAll('#weakList .bar, #weakList .why-toggle')].filter((b) => b.offsetHeight).length;
+    assertEqual(visible(), 12, 'six topics show, each with its Why here? button');
     toggle()?.click();
     assertEqual(toggle()?.getAttribute('aria-expanded'), 'true', 'Show all announces true');
     assert(d.getElementById('weakList').classList.contains('expanded'), 'Show all expands the topic list');
+    assertEqual(visible(), 14, 'the seventh topic shows with its button');
     assertEqual(toggle()?.textContent, 'show less', 'the expanded label says Show less');
     toggle()?.click();
     assertEqual(toggle()?.getAttribute('aria-expanded'), 'false', 'Show less announces false');
@@ -127,6 +178,89 @@
     assert(!d.querySelector('#weakList .show-more[aria-expanded]'), 'six ranked topics need no expansion button');
     assert(!![...d.querySelectorAll('#weakList .show-more')].find((button) =>
       button.textContent.startsWith('Review untagged questions')), 'the separate untagged-review button remains');
+  });
+
+  test('#38: calibration and session charts can be read as tables', async () => {
+    const DAY = 86400000;
+    const answer = (confidence, outcome, i) =>
+      ({ fp: `invented-${confidence}-${i}`, ts: Date.now(), questionSnippet: Q, confidence, outcome });
+    const seeded = [
+      ...['correct', 'correct', 'incorrect'].map((o, i) => answer('knew', o, i)),
+      ...['incorrect', 'incorrect'].map((o, i) => answer('guessed', o, i)), // zero correct
+      answer('narrowed', 'correct', 0)
+    ];
+    // Twelve sessions, newest first, holding 1, 2, 3, 1, 2, 3... misses.
+    const sessions = [];
+    for (let s = 0; s < 12; s++) {
+      for (let i = 0; i <= s % 3; i++) {
+        const ts = Date.now() - s * DAY - 1000 - i;
+        sessions.push(miss(`s${s}-${i}`, { ts, attempts: [ts] }));
+      }
+    }
+    await popup(sessions, 'weak', '&view=full');
+    const db = await S.getAll();
+    await w.chrome.storage.local.set({ 'certbuddy.v1': { ...db, outcomes: seeded } });
+    // Turning saving off and on again redraws the dashboard from storage.
+    const redraw = async () => {
+      d.getElementById('savingBtn').click();
+      await settle();
+      d.getElementById('savingBtn').click();
+      d.getElementById('agree').click();
+      await settle();
+    };
+    await redraw();
+    await until('the insight cards', () => d.querySelectorAll('#insights [data-insight]').length === 2);
+
+    const button = (name) => d.querySelector(`#insights [data-insight="${name}"]`);
+    const view = (name, kind) => button(name).closest('.insight-card').querySelector(`[data-view="${kind}"]`);
+    const visible = (name) => ['chart', 'table'].filter((kind) => view(name, kind).getClientRects().length > 0);
+    const texts = (root, selector) => [...root.querySelectorAll(selector)].map((el) => el.textContent.trim());
+    const table = (name) => [...view(name, 'table').querySelectorAll('tbody tr')].map((tr) => texts(tr, 'th, td'));
+
+    for (const name of ['calibration', 'sessions']) {
+      assertEqual(visible(name), ['chart'], `${name}: only the chart is exposed at first`);
+      const names = () => [button(name).textContent, button(name).getAttribute('aria-label')];
+      const title = name === 'calibration' ? 'Confidence calibration' : 'Sessions timeline';
+      assertEqual(names(), ['Show as table', `Show as table: ${title}`], `${name}: the button offers the table`);
+      button(name).focus();
+      button(name).click();
+      assertEqual(visible(name), ['table'], `${name}: only the table is exposed after the switch`);
+      assertEqual(names(), ['Show as chart', `Show as chart: ${title}`], `${name}: the button now offers the chart`);
+      assert(d.activeElement === button(name), `${name}: the button keeps focus`);
+    }
+
+    assertEqual(table('calibration'), [
+      ['Knew it', '2', '3', '67%'], ['Between two', '1', '1', '100%'], ['Guessed', '0', '2', '0%']
+    ], 'calibration rows are complete, and zero correct shows as 0');
+    const calib = view('calibration', 'chart');
+    assertEqual(table('calibration').map(([label, , n, pct]) => [label, pct, `n=${n}`]),
+      [...calib.querySelectorAll('.calib-row')].map((row) => texts(row, '.calib-label, .calib-pct, .calib-n')),
+      'calibration values and order match the chart');
+
+    const timeline = view('sessions', 'chart');
+    assertEqual(table('sessions').map(([, n]) => n), ['1', '3', '2', '1', '3', '2', '1', '3', '2', '1'],
+      'the ten newest sessions are listed oldest first');
+    assertEqual(table('sessions'),
+      [...timeline.querySelectorAll('.session-col')].map((col) => [...texts(col, '.session-date'), ...texts(col, '.session-n')]),
+      'session values and order match the chart');
+    for (const name of ['calibration', 'sessions']) {
+      const el = view(name, 'table').querySelector('table');
+      assert(!!el.getAttribute('aria-label') && el.querySelectorAll('thead th[scope="col"]').length > 1 &&
+        el.querySelectorAll('tbody th[scope="row"]').length === el.querySelectorAll('tbody tr').length,
+        `${name}: the table has a name, column headers and row headers`);
+    }
+
+    await redraw();
+    assertEqual([visible('calibration'), visible('sessions')], [['table'], ['table']], 'a redraw keeps the chosen view');
+    assertEqual(button('sessions').textContent, 'Show as chart', 'and the matching button label');
+    button('calibration').click();
+    assertEqual([visible('calibration'), visible('sessions')], [['chart'], ['table']],
+      'switching one card back leaves the other alone');
+
+    await popup([miss('a')], 'weak', '&view=full');
+    assert(!d.querySelector('#insights [data-insight]'), 'no switch is offered while there is not enough data');
+    await popup([miss('a')], 'weak');
+    assert(d.getElementById('insights').hidden && !d.querySelector('#insights table'), 'the 400px popup has no insight tables');
   });
 
   test('#81: Show full exposes each Recent card’s own expanded state', async () => {
@@ -362,6 +496,66 @@
     assertEqual([listed(), id('filterLabel').textContent], [['a', 'b'], 'Misread it'], 'a reason replaces the topic');
     d.querySelector('#debriefCard [data-act="triage"][data-id="d"]').click();
     assert(d.querySelector('#recentList .editing') && !shown(id('filterbar')), 'triage still opens a record the filter had hidden');
+  });
+
+  test('#51: Why here? explains the place of a topic and follows a retake', async () => {
+    const now = Date.now();
+    await popup([
+      miss('a', { topics: ['s3'], attempts: [now, now, now] }), miss('b', { topics: ['s3'], attempts: [now], shaky: true }),
+      miss('c', { topics: ['ec2'], attempts: [now, now] }), miss('d', { topics: ['iam'], attempts: [now, now] })
+    ], 'weak');
+    const row = (name) => [...d.querySelectorAll('#weakList .weak-row')].find((r) => r.querySelector('.name').textContent === name);
+    const why = (name) => row(name).querySelector('.why-toggle');
+    const text = (name) => [...row(name).querySelectorAll('.why-panel p')].map((p) => p.textContent);
+    assertEqual([...d.querySelectorAll('.why-toggle')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-expanded')]),
+      [['Why here?', 'Why here? S3', 'false'], ['Why here?', 'Why here? EC2', 'false'], ['Why here?', 'Why here? IAM', 'false']],
+      'every topic has its own named button');
+    assert(![...d.querySelectorAll('.why-panel')].some((p) => p.offsetHeight), 'all explanations start closed');
+
+    why('S3').click();
+    assertEqual(text('S3'), [
+      'Number 1 of 3, ordered by total misses: 4 misses from 2 questions.',
+      'Missed more than once: 1 question (3×). Each miss counts.',
+      'Includes 1 question you guessed right, which counts as a miss.',
+      'No question here is marked “got it right” yet.'
+    ], 'a repeat miss and a guess are explained');
+    const panel = d.getElementById(why('S3').getAttribute('aria-controls'));
+    assert(panel === row('S3').querySelector('.why-panel') && panel.offsetHeight && why('S3').getAttribute('aria-expanded') === 'true',
+      'the button controls the panel it opens');
+    assert(d.querySelector('[data-tab="weak"]').classList.contains('active'), 'it does not open Recent');
+
+    why('EC2').click();
+    assert(text('EC2').includes('Tied with IAM, so the order between them means nothing.'), 'a tie is named');
+
+    d.querySelector('#focusCard [data-act="right"][data-id="a"]').click();
+    await until('the redraw', () => text('S3').some((line) => /retake/.test(line)));
+    assertEqual(text('S3').slice(-2), [
+      'You got 1 question right on a retake. That does not move a topic in this list, which counts every miss.',
+      'It does lower the topic in Study next, where recent misses weigh more: from 4.0 to 3.0.'
+    ], 'an open explanation follows a retake');
+    assert(text('EC2').length > 0, 'the other open explanation stays open');
+    assertEqual([...d.querySelectorAll('#weakList .name')].map((n) => n.textContent), ['S3', 'EC2', 'IAM'], 'the order stays');
+
+    why('S3').click();
+    assertEqual([text('S3'), why('S3').getAttribute('aria-expanded'), row('S3').querySelector('.why-panel').offsetHeight], [[], 'false', 0], 'a second click closes it');
+
+    const rights = [now];
+    const five = ['ec2', 'iam', 'lambda', 'sts'].map((topic, i) => miss('tie-' + i, { topics: [topic] }));
+    const memo = miss('memo', { topics: ['s3'], fp: 'fp-memo', rights, attempts: [now] });
+    const memorized = [{ id: 'o1', ts: now, fp: 'fp-memo', result: 'correct', confidence: 'memorized' }];
+    await popup([...five, memo], 'weak', '', undefined, memorized);
+    why('S3').click();
+    assert(text('S3').includes('Tied with EC2, IAM and 2 more, so the order between them means nothing.'), 'a long tie is cut short');
+    assertEqual(text('S3').slice(-2), [
+      'You got 1 question right on a retake. That does not move a topic in this list, which counts every miss.',
+      'Not counted in Study next: 1 question you answered from memory.'
+    ], 'an answer from memory lowers neither list');
+    await popup([...five, memo, miss('real', { topics: ['s3'], rights, attempts: [now] })], 'weak', '', undefined, memorized);
+    why('S3').click();
+    assertEqual(text('S3').slice(-2), [
+      'It does lower the topic in Study next, where recent misses weigh more: from 2.0 to 1.0.',
+      'Not counted in Study next: 1 question you answered from memory.'
+    ], 'only the retake that was not from memory counts');
   });
 
   test('Recent loads older matches and resets the range on search and topic changes', async () => {
@@ -1067,6 +1261,42 @@
     assert(left >= 0 && right <= w.innerWidth, `the prompt and its buttons are on screen (${left} to ${right} of ${w.innerWidth})`);
   });
 
+  test('#61: a failed capture leaves the draft ready for one retry', async () => {
+    await exam(600);
+    await S.addMiss(miss('earlier'));
+    const before = await stored();
+    const field = (name) => panel().getElementById(name);
+    field('launcher').click();
+    panel().querySelector('.reason-btn').click();
+    const question = field('question').value;
+    const note = 'Look at the fictional widget settings again.';
+    field('notes').value = note;
+    const save = field('save');
+    const toast = field('toast');
+    let changes = 0;
+    w.chrome.storage.onChanged.addListener(() => changes++);
+    w.__certBuddyMockFailNextSet();
+    save.click();
+    await until('the failed save', () => shown(toast) && !save.disabled);
+    assert(toast.classList.contains('error') && !toast.classList.contains('success') &&
+      !/logged|✓/.test(toast.textContent), 'the rejected write never confirms a capture');
+    assert(/try again|retry/i.test(toast.textContent), 'the error explains how to retry');
+    assert(shown(field('panel')) && shown(save), 'Save is available in the open panel');
+    assertEqual([field('question').value, field('notes').value], [question, note], 'the draft is intact');
+    assertEqual(changes, 0, 'a failed write sends no change notification');
+    assertEqual(await stored(), before, 'the earlier record is still readable and unchanged');
+
+    save.click();
+    await until('the successful retry', () => shown(toast) && toast.classList.contains('success'));
+    assert(field('panel').hidden, 'only the successful save closes the panel');
+    assertEqual(changes, 1, 'one successful write notifies listeners once');
+    field('launcher').click();
+    const records = await stored();
+    assertEqual(records.filter((m) => m.id === before[0].id), before, 'the retry preserves the earlier record');
+    assertEqual(records.filter((m) => m.id !== before[0].id).map((m) => [m.question, m.notes, m.attempts.length]),
+      [[question, note, 1]], 'reopening finds exactly one new record with one attempt');
+  });
+
   test('5f5d075: a second Save while saving is ignored', async () => {
     await exam(600);
     panel().getElementById('launcher').click();
@@ -1250,15 +1480,72 @@
     assert(id('expand').hidden, 'expand stays hidden in the expanded view');
   });
 
-  test('delete everything: nothing at all stays in storage', async () => {
-    await popup([miss('a')], 'data');
-    await w.chrome.storage.local.set({ 'something.older': 1 });
-    w.confirm = () => true;
-    id('clear').click();
-    await settle();
-    await settle();
-    assertEqual(await everything(), {}, 'storage is completely empty afterwards, and stays so');
-    assert(shown(id('consent')) && d.activeElement.id === 'consentTitle', 'the notice is back, with focus on it');
+  test('#63: Delete everything cancels safely and clears every local copy across reopening', async () => {
+    const now = Date.now();
+    const live = miss('delete-live', { fp: 'delete-live-result', notes: 'invented review note', fact: 'fictional widget fact' });
+    const archived = miss('delete-archived', { fp: 'delete-archived-result', ts: now - 86400000,
+      attempts: [now - 86400000], notes: 'invented snapshot-only note' });
+    const outcome = { fp: live.fp, ts: live.ts, attempts: live.attempts, exam: 'INV-C01', outcome: 'incorrect' };
+    const archivedOutcome = { fp: archived.fp, ts: archived.ts, attempts: archived.attempts, outcome: 'incorrect' };
+    const seed = {
+      version: 2,
+      misses: [live],
+      outcomes: [outcome],
+      backups: [
+        { ts: now, misses: [live], outcomes: [outcome] },
+        { ts: now - 86400000, misses: [archived], outcomes: [archivedOutcome] }
+      ],
+      settings: { autoTag: false, hiddenHosts: ['example.test'], lastExportAt: now, mode: 'deep' }
+    };
+    const reopen = async (expectedTotal, initialSeed) => {
+      await open('popup-harness.html?persist=frame&r=' + Math.random() +
+        (initialSeed ? '&seed=' + encodeURIComponent(JSON.stringify(initialSeed)) : ''));
+      await until('the reopened popup', () => w.__popupHarnessReady &&
+        id('subline').textContent !== 'Loading…' &&
+        id('statTotal').textContent === String(expectedTotal));
+      S = w.CertBuddyStore;
+      await settle();
+    };
+
+    // Reuse only this test's in-memory backing. Reopening WITHOUT a seed
+    // after cancel is the positive control that it really persists.
+    try {
+      await reopen(1, seed);
+      await w.chrome.storage.local.set({ 'something.older': { note: 'fictional legacy data' } });
+      const before = await everything();
+      assertEqual(before['certbuddy.v1'], seed, 'live misses, outcomes, settings and both snapshots are seeded');
+      assertEqual(before['certbuddy.consent'], { v: 1, agreed: true }, 'saving agreement is seeded');
+
+      d.querySelector('[data-tab="data"]').click();
+      let confirmations = 0;
+      w.confirm = () => { confirmations++; return false; };
+      id('clear').click();
+      await settle();
+      assertEqual(confirmations, 1, 'Cancel was offered once');
+      assertEqual(await everything(), before, 'Cancel leaves all local storage unchanged');
+      assertEqual(id('statTotal').textContent, '1', 'Cancel keeps the saved question visible');
+
+      await reopen(1);
+      assertEqual(await everything(), before, 'reopening after Cancel preserves the same storage');
+      d.querySelector('[data-tab="data"]').click();
+      w.confirm = () => { confirmations++; return true; };
+      id('clear').click();
+      await until('deletion to finish', () => d.activeElement.id === 'consentTitle');
+      assertEqual(confirmations, 2, 'Confirm was offered once more');
+      assertEqual(await everything(), {}, 'Confirm removes all keys, including consent and legacy data');
+      assert(shown(id('consent')) && d.activeElement.id === 'consentTitle', 'the notice is back, with focus on it');
+
+      await reopen(0);
+      const after = await S.getAll();
+      assertEqual([after.misses, after.outcomes, after.backups], [[], [], []], 'reopening restores no live or snapshot records');
+      assertEqual(after.settings, { autoTag: true, hiddenHosts: [], lastExportAt: 0, mode: 'quick' }, 'settings return to defaults');
+      assertEqual(await S.getConsent(), 'unasked', 'the saving agreement remains deleted');
+      assert(shown(id('consent')) && id('tabsNav').hidden, 'the reopened popup shows the notice, not the dashboard');
+      assertEqual(await S.snapshotIfDue(), false, 'no snapshot is created without agreement');
+      assertEqual(await everything(), {}, 'storage stays empty after reopening and a snapshot check');
+    } finally {
+      delete frame.__certBuddyMockStorage;
+    }
   });
 
   for (const t of tests) {

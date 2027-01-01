@@ -44,7 +44,11 @@ and their saved records are left as they are.
 - **Shows whether your confidence is calibrated.** The full-tab view (⤢)
   compares how sure you said you were with how often you were actually right,
   shows accuracy by topic, and marks topics where your correct answers were
-  mostly memorized rather than understood.
+  mostly memorized rather than understood. **Show as table** switches the
+  confidence and session charts to tables.
+- **New to the dashboard terms?** The [glossary](docs/glossary.md) explains
+  weak areas, confidence calibration, untagged misses, and stubborn
+  questions, with the exact ranking rules and a worked example.
 
 ## Install
 
@@ -87,12 +91,17 @@ question. The tabs below hold your weak areas, a searchable list of every
 record, and your data. In **Weak areas**, select a topic, or a reason under
 **Why you miss them**, to see only those questions in **Recent**.
 
+Select **Why here?** beside a topic to see what puts it in its place: the total
+misses, the questions missed more than once, and ties. Getting a question right
+later does not change this order, which counts every miss. It lowers the topic
+in **Study next**, and the explanation shows by how much.
+
 In **Weak areas**, open **Where time went** to see the median answer time and
 number of samples for each topic, slowest first. It uses your saved questions,
 one time per question, and a question with several topics counts toward each.
 Questions with no recorded time are left out and counted below the table.
 
-**Older matches.** **Recent** shows how many matches are visible and how many there are in total. It starts with up to 200 matches. If there are more, select **Load more** to add up to 200 at a time until you reach the one you need. For example, with 205 matches, selecting **Load more** once shows the last five.
+**Older matches.** **Recent** shows how many matches are visible and how many there are in total. It starts with up to 200 matches. If there are more, select **Load more** to add up to 200 at a time until you reach the one you need. For example, with 205 matches, selecting **Load more** once shows the last five. Changing the search or topic resets the list to the first 200 matches.
 
 ## Your data
 
