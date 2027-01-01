@@ -398,6 +398,30 @@
   }
 
   // =====================================================================
+  group('confidentMistakes');
+  // =====================================================================
+  {
+    const o = (fp, outcome, confNum, ts) => ({ fp, outcome, confNum, ts });
+    const list = [
+      o('low', 'incorrect', 7, 1), o('at', 'incorrect', 8, 2), o('top', 'incorrect', 10, 3),
+      o('right', 'correct', 10, 4), o('right-unrated', 'correct', null, 5),
+      o('null', 'incorrect', null, 6), o('none', 'incorrect', undefined, 7)
+    ];
+    const at = (n, from = list) => {
+      const r = Store.confidentMistakes(from, n);
+      return JSON.stringify([r.items.map((x) => x.fp), r.rated, r.unrated]);
+    };
+    assertEqual(at(8), '[["top","at"],3,2]', 'confidentMistakes: ratings at or above the threshold, newest first, without correct outcomes');
+    assertEqual(at(7), '[["top","at","low"],3,2]', 'confidentMistakes: a lower threshold adds the 7');
+    assertEqual(at(10), '[["top"],3,2]', 'confidentMistakes: only the 10 is left at 10');
+    assertEqual(at(1, [0, 11, 8.5, '9', NaN].map((n, i) => o('odd' + i, 'incorrect', n, i))), '[[],0,5]',
+      'confidentMistakes: a value that is not a rating from 1 to 10 counts as missing');
+    assertEqual(at(8, [null, o('a', 'incorrect', 9, 1)]), '[["a"],1,0]', 'confidentMistakes: an empty record is skipped');
+    assertEqual(at(8, null), '[[],0,0]', 'confidentMistakes: no outcomes, no mistakes');
+    assertEqual(list.map((x) => x.fp)[0], 'low', 'confidentMistakes: the saved order is not changed');
+  }
+
+  // =====================================================================
   group('sessionize (store.js?v=2101)');
   // =====================================================================
   {

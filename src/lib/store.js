@@ -1370,6 +1370,21 @@
       return Store.setSettings({ mode: normalizeMode(mode) });
     },
 
+    /**
+     * Incorrect outcomes with a numeric rating of at least `minRating`,
+     * newest first. `unrated` counts the incorrect outcomes without a rating
+     * from 1 to 10: they can't be placed on either side of the threshold.
+     */
+    confidentMistakes(outcomes, minRating) {
+      const wrong = (Array.isArray(outcomes) ? outcomes : []).filter((o) => o && o.outcome === 'incorrect');
+      const rated = wrong.filter((o) => Number.isInteger(o.confNum) && o.confNum >= 1 && o.confNum <= 10);
+      return {
+        items: rated.filter((o) => o.confNum >= minRating).sort((a, b) => (b.ts || 0) - (a.ts || 0)),
+        rated: rated.length,
+        unrated: wrong.length - rated.length
+      };
+    },
+
     isUntagged(m) {
       return !!m && !(Array.isArray(m.topics) &&
         m.topics.some(t => typeof t === 'string' && t.trim()));
